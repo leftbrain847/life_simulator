@@ -17,8 +17,10 @@ One line: what this does and who it's for.
 - Day snapshot: `YYYY-MM-DD - Project` (frozen; never edited)
 
 ## Ship a sprint day
-Set `project` in `sprint.config.json`, then freeze the day's page:
+Set `project` in `sprint.config.json`, build the game as one self-contained page (JS, CSS and a few phone-size people and textures inlined; runs from file:// with no network), then freeze it:
 ```
+npm run snapshot:build                           # -> dist-snapshot/index.html
+node scripts/snapshot.mjs dist-snapshot/index.html
 node scripts/snapshot.mjs <page.html>            # private
 node scripts/snapshot.mjs <page.html> --public   # opts in to the public sprint site
 ```

@@ -1,6 +1,7 @@
 // Boot. Owned by the live-mode integration: screens (title -> neighborhood -> creator -> live) and the game loop
 // gluing sim, render and ui. Fixed-step sim at CONFIG.time.speeds, neighbors drawn between steps, pause when the tab
 // is hidden, Live / Buy / Build modes, autosave to localStorage.
+import './snapshot_boot.js'; // the one-file snapshot's embedded assets (no-op in other builds); must stay first
 import './ui/styles.css';
 import './ui/build.css'; // build.js leaves its stylesheet to the page
 import { CONFIG } from './config.js';
