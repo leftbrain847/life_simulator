@@ -16,9 +16,12 @@
 import * as THREE from 'three';
 import { buildFigure, preload } from './people/figure.js';
 import { toSpec, stableKey } from './people/spec.js';
-import { newTrack, stepTrack, animOf, TRACK } from './people/track.js';
+import { newTrack, stepTrack, animOf, isMoving, TRACK } from './people/track.js';
 import { BEHAVIOURS, behaviourOf, itemFor, seedOf } from './people/behaviours.js';
 import { extendBodies } from './people/poses.js';
+import { newRetry, mayBuild, failed, succeeded } from './people/retry.js';
+import { fixtureSpot, onSpot } from './people/spots.js';
+import { itemOf } from '../sim/index.js';
 import { createBodies } from '../../vendor/world_builder/body_pose.js';
 import { makeRing, pulseRing, makeBubble, setBubble, makeTag, setTag, iconFor, MARKERS } from './people/markers.js';
 import { PHONE } from '../../vendor/3d_engine/budget.js';
@@ -29,6 +32,8 @@ export const PEOPLE = {
   bubbles: 'selected', // 'selected' | 'all' | 'none'
   reshapesPerFrame: 1, // figures re-dressed per frame (an outfit change bakes on the CPU)
   pickRadius: 0.32,
+  /** drawn while a figure cannot be built (its assets failed after every retry, people/retry.js) */
+  standIn: { radius: 0.2, height: 1.7, color: '#9aa3ad' },
   hideAway: true, // a Neighbor at work or school is not drawn
 };
 
@@ -40,6 +45,8 @@ export function createPeople(scene, o = {}) {
   const ring = makeRing('#ffffff'); ring.visible = false; group.add(ring);
   const proxyGeo = new THREE.CylinderGeometry(PEOPLE.pickRadius, PEOPLE.pickRadius, 1, 10).translate(0, 0.5, 0);
   const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
+  const SI = PEOPLE.standIn, standGeo = new THREE.CapsuleGeometry(SI.radius, SI.height - SI.radius * 2, 4, 10).translate(0, SI.height / 2, 0);
+  const standMat = new THREE.MeshStandardMaterial({ color: SI.color, roughness: 0.8 });
   const bodies = createBodies(group, undefined, undefined, extendBodies);
 
   const colorOf = (world, hid) => {
@@ -55,17 +62,18 @@ export function createPeople(scene, o = {}) {
     const holder = new THREE.Group(); holder.name = `neighbor:${n.id}`; group.add(holder);
     const proxy = new THREE.Mesh(proxyGeo, proxyMat); proxy.userData.neighbor = n.id; proxy.scale.y = 1.7; holder.add(proxy);
     const bubble = makeBubble(), tag = makeTag(); group.add(bubble, tag);
-    e = { id: n.id, holder, proxy, bubble, tag, fig: null, body: null, key: '', want: null, pending: null, track: newTrack(n), anim: 'idle', clip: 'idle', seed: seedOf(n.id) };
+    e = { id: n.id, holder, proxy, bubble, tag, fig: null, body: null, key: '', want: null, pending: null, track: newTrack(n), anim: 'idle', clip: 'idle', seed: seedOf(n.id), retry: newRetry(), standIn: null };
     entries.set(n.id, e); return e;
   }
   /** Build or re-dress a figure for this spec (async; the old figure stays drawn until the new one is ready). */
   function dress(e, spec, key) {
     e.want = key;
     if (e.pending) return; // one change at a time; the next frame asks again if this one is stale
+    if (!mayBuild(e.retry, key, time)) return; // a look that failed waits before trying again (retry.js)
     if (e.fig && e.fig.spec.base === spec.base) {
       if (reshapes <= 0) return; reshapes--;
       e.pending = key;
-      preload(base, spec).then(() => (alive && e.want === key ? e.fig.setSpec(spec).then(() => true) : false)).then((done) => { e.pending = null; if (done) e.key = key; }, () => { e.pending = null; });
+      preload(base, spec).then(() => (alive && e.want === key ? e.fig.setSpec(spec).then(() => true) : false)).then((done) => { e.pending = null; if (done) { e.key = key; succeeded(e.retry); } }, (err) => { e.pending = null; if (failed(e.retry, key, time) && e.retry.fails === 1) console.warn('neighbor re-dress failed; retrying', e.id, err); });
       return;
     }
     if (building >= (phone ? 1 : 2)) return;
@@ -75,7 +83,18 @@ export function createPeople(scene, o = {}) {
       if (!alive || !entries.has(e.id) || e.want !== key) { fig.dispose(); if (e.pending === key) e.pending = null; return; }
       if (e.fig) { bodies.hide(e.body); e.fig.dispose(); }
       e.fig = fig; e.body = { root: fig.root }; e.key = key; e.pending = null; group.add(fig.root); e.proxy.scale.y = fig.height; fig.play(e.clip);
-    }, (err) => { building--; e.pending = null; console.warn('neighbor figure failed', e.id, err); });
+      succeeded(e.retry); standIn(e, false);
+    }, (err) => {
+      building--; e.pending = null;
+      const what = failed(e.retry, key, time);
+      if (e.retry.fails === 1) console.warn('neighbor figure failed; retrying', e.id, err);
+      if (what === 'stand-in') { console.warn('neighbor figure: gave up, drawing a stand-in', e.id); if (!e.fig) standIn(e, true); }
+    });
+  }
+  /** A plain capsule where a figure could not be built (shown only while there is no figure). */
+  function standIn(e, on) {
+    if (on && !e.standIn) { e.standIn = new THREE.Mesh(standGeo, standMat); e.standIn.castShadow = true; e.holder.add(e.standIn); }
+    if (!on && e.standIn) { e.standIn.removeFromParent(); e.standIn = null; }
   }
   function drop(e) {
     if (e.body) bodies.hide(e.body); e.fig?.dispose(); e.holder.removeFromParent(); e.bubble.removeFromParent(); e.tag.removeFromParent();
@@ -101,14 +120,16 @@ export function createPeople(scene, o = {}) {
         if (key !== e.key) dress(e, spec, key);
         e.holder.position.set(e.track.x, e.track.y, e.track.z); e.holder.rotation.y = e.track.yaw;
         if (e.fig) {
-          const moving = e.track.speed > TRACK.moving;
+          const moving = isMoving(n, e.track);
           if (body.clip !== e.clip || moving) e.fig.play(body.clip, { speed: e.track.speed });
           bodies.restore(e.body); // the clip's own pose back under last frame's layers
           e.fig.update(dt);
-          e.fig.root.position.set(e.track.x, e.track.y, e.track.z);
+          // on the fixture's own seat or bed when the sim stood them at its front (spots.js)
+          const on = moving ? { n, tr: e.track } : onSpot(n, e.track, fixtureSpot(world, n, body, itemOf), body, BEHAVIOURS.furniture.headFromFacing);
+          e.fig.root.position.set(on.tr.x, on.tr.y, on.tr.z);
           const other = n.action?.with != null ? entries.get(n.action.with) : null;
           const lookAt = other ? _look.set(other.track.x, other.track.y + 1.5 * (other.fig?.spec?.scale || 1), other.track.z) : null;
-          bodies.apply(e.body, itemFor(n, e.track, body, { scale: e.fig.spec?.scale || 1, seed: e.seed, lookAt, moving }), body, dt, time);
+          bodies.apply(e.body, itemFor(on.n, on.tr, body, { scale: e.fig.spec?.scale || 1, seed: e.seed, lookAt, moving }), body, dt, time);
           e.clip = body.clip;
         }
         e.anim = anim;
@@ -140,7 +161,7 @@ export function createPeople(scene, o = {}) {
     dispose() {
       alive = false;
       for (const e of [...entries.values()]) drop(e);
-      ring.material.dispose(); proxyGeo.dispose(); proxyMat.dispose(); group.removeFromParent();
+      ring.material.dispose(); proxyGeo.dispose(); proxyMat.dispose(); standGeo.dispose(); standMat.dispose(); group.removeFromParent();
     },
   };
   return api;
