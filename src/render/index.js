@@ -115,8 +115,9 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
 
   // ------------------------------------------------------------------ objects
   function objectKey(o) { return `${o.item}|${o.x}|${o.z}|${o.rot}|${o.level || 0}|${o.color || 0}`; }
-  function itemOf(world, o) { return M.sim?.itemOf?.(world, o) || M.catalogById[o.item] || null; }
-  function syncObjects(world, list, night) {
+  let curWorld = null, curNight = 0; // the last world drawn, for objects set between frames
+  function itemOf(world, o) { return (world && M.sim?.itemOf?.(world, o)) || M.catalogById[o.item] || M.sim?.SIM_ITEMS?.[o.item] || null; }
+  function syncObjects(world, list, night = curNight) {
     const seen = new Set();
     for (const o of list) {
       seen.add(o.id);
@@ -184,11 +185,11 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
         rig.setBounds({ minX: -m, maxX: lot.w + m, minZ: -m, maxZ: lot.d + m });
       }
       for (const rec of objects.values()) { objRoot.remove(rec.group); disposeGroup(rec.group); }
-      objects.clear(); syncObjects(objs);
+      objects.clear(); syncObjects(curWorld, objs || []);
     },
     /** Rebuild the lot meshes after a build-mode edit. */
     refreshLot() { lotView?.rebuild?.(lot); lotView?.setWalls?.(walls); lotView?.setLevel?.(level); },
-    setObjects(objs) { syncObjects(objs); },
+    setObjects(objs) { syncObjects(curWorld, objs); },
     setWalls(m) { walls = m; lotView?.setWalls?.(m); },
     get walls() { return walls; },
     setLevel(n) { level = n; lotView?.setLevel?.(n); for (const rec of objects.values()) rec.group.visible = rec.group.userData.level <= n; },
@@ -241,6 +242,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       // the lot and its contents
       lotView?.update?.(camera);
       if (lotView?.setNight) lotView.setNight(s.night);
+      curWorld = world; curNight = s.night;
       if (world.objects && lot) syncObjects(world, Object.values(world.objects).filter((o) => o.lot === lot.id), s.night);
       M.furniture.animateFurniture?.(performance.now() / 1000, camera);
       columns = Object.values(world.neighbors || {}).filter((n) => n.pos && !n.away && !n.deceased && (n.at ?? n.lot) === lot?.id).map((n) => ({ id: n.id, x: n.pos.x, y: (n.pos.level || 0) * LEVEL_H, z: n.pos.z, height: n.age === 'child' ? 1.2 : 1.75 }));

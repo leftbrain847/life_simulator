@@ -19,7 +19,7 @@ const pt = await page.evaluate(() => { const G = window.__nb.G, v = G.view; cons
 await page.mouse.click(pt.x, pt.y); await page.waitForTimeout(700); await shot('4_pie_neighbor');
 if (await page.$('.nb-pie-item')) { await page.click('.nb-pie-item >> nth=2'); await page.waitForTimeout(500); }
 await shot('5_queued');
-for (const t of ['mood', 'skills', 'career', 'friends', 'goals']) { await page.evaluate((t) => document.querySelector(`[data-tab=${t}]`).click(), t); await page.waitForTimeout(250); await shot(`6_tab_${t}`); }
+for (const t of ["mood", "skills", "career", "friends", "goals"]) { await step(async () => { await page.evaluate((t) => document.querySelector(`[data-tab=${t}]`).click(), t); await page.waitForTimeout(250); await shot(`6_tab_${t}`); }); }
 await page.evaluate(() => document.querySelector('[data-mode=buy]').click()); await page.waitForTimeout(800); await shot('7_buy');
 await page.evaluate(() => document.querySelector('[data-mode=build]').click()); await page.waitForTimeout(800); await shot('8_build');
 await page.evaluate(() => document.querySelector('[data-mode=live]').click()); await page.waitForTimeout(800);
