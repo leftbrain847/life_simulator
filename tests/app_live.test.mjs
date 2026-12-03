@@ -62,7 +62,7 @@ test('interpolation: between steps, but not across a jump', () => {
   close(out.n1.pos.x, 1); close(out.n1.facing, Math.PI / 4);
   assert.equal(out.n2, nb.n2, 'teleports are drawn where they are');
   assert.equal(nb.n1.pos.x, 2, 'the sim world is not touched');
-  assert.deepEqual(snapshotPositions(nb, ['n1']), { n1: { x: 2, z: 0, level: 0, facing: Math.PI / 2 } });
+  assert.deepEqual(snapshotPositions(nb, ['n1']), { n1: { x: 2, z: 0, level: 0, h: 0, facing: Math.PI / 2 } });
 });
 
 test('saves: write, read, list newest first, ignore junk, unknown slot throws', () => {
