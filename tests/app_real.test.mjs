@@ -6,7 +6,7 @@ import * as sim from '../src/sim/index.js';
 import { CATALOG } from '../src/content/catalog.js';
 import * as lotApi from '../src/app/_stubs/lot.js';
 import { newGame, moveInNew, onLot, objectsOn, syncLotObjects, whereIs, addObjectTo } from '../src/app/game.js';
-import { visualState, visualKey, inUse } from '../src/app/objview.js';
+import { visualState, visualKey, inUse, fixtureShown } from '../src/app/objview.js';
 import { queueItems, careerInfo } from '../src/ui/format.js';
 import { createClock } from '../src/app/loop.js';
 import { LIVE } from '../src/app/config.js';
@@ -150,4 +150,14 @@ test('real lot: the street builds from the lot model with the real catalog, and 
   assert.deepEqual(cells[cells.length - 1], { x: L.w - 2, z: L.d - 1 });
   // waypoints to cells: floored, no repeats, no start
   assert.deepEqual(toCells([{ x: 1.5, z: 1.5 }, { x: 1.7, z: 1.2 }, { x: 3.2, z: 1.5 }, { x: 3.9, z: 1.1 }], { x: 1, z: 1 }), [{ x: 3, z: 1 }]);
+});
+
+test('ceiling fixtures show only with the walls up (cut away they would read as discs on the floor)', () => {
+  const light = CATALOG.ceiling_light;
+  assert.equal(light.ceiling, true);
+  assert.equal(fixtureShown(light, 'up'), true);
+  assert.equal(fixtureShown(light, 'cutaway'), false);
+  assert.equal(fixtureShown(light, 'down'), false);
+  assert.equal(fixtureShown(CATALOG.lamp_floor, 'down'), true);
+  assert.equal(fixtureShown(null, 'down'), true);
 });

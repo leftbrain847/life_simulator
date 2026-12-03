@@ -18,7 +18,7 @@ export function createPicker({ camera, canvas, getPeople, getObjects, getColumns
     const roots = getObjects(); // Map id -> group
     const list = [...roots.values()].filter((g) => g.visible);
     const hits = ray.intersectObjects(list, true);
-    for (const h of hits) { let o = h.object; while (o && o.userData.objectId == null) o = o.parent; if (o) return { kind: 'object', id: o.userData.objectId, x: h.point.x, z: h.point.z }; }
+    for (const h of hits) { if (!h.object.visible) continue; /* a hidden ceiling fixture's body */ let o = h.object; while (o && o.userData.objectId == null) o = o.parent; if (o) return { kind: 'object', id: o.userData.objectId, x: h.point.x, z: h.point.z }; }
     return null;
   };
   const neighbor = (cx, cy) => {

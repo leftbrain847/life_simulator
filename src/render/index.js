@@ -18,7 +18,7 @@ import { createSky, createLighting, createSurroundings, animateLotView } from '.
 import { createDollhouseRig, createGestures, bindPointer } from './camera.js';
 import { createPicker } from './pick.js';
 import { placeTransform, objectElevation } from '../content/catalog.js';
-import { visualState, visualKey } from '../app/objview.js';
+import { visualState, visualKey, fixtureShown } from '../app/objview.js';
 
 let LEVEL_H = CONFIG.lot.wallHeight; // replaced by the lot model's storey height (modules.levelHeight) in createView
 
@@ -143,6 +143,9 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       const vs = visualState(o, rec.item, { night }), st = visualKey(vs);
       if (st !== rec.state) { rec.state = st; try { M.furniture.furnitureState?.(rec.group, vs, rec.item); } catch (err) { console.warn('furnitureState', o.item, err); } }
       rec.group.visible = (o.level || 0) <= level;
+      // ceiling fixtures: hide the body (meshes only, so the lamp keeps lighting the room) when the walls are not up
+      const body = fixtureShown(rec.item, walls);
+      if (rec.body !== body) { rec.body = body; rec.group.traverse((m) => { if (m.isMesh) m.visible = body; }); }
     }
     for (const [id, rec] of objects) if (!seen.has(id)) { objRoot.remove(rec.group); M.furniture.forgetFurniture?.(rec.group); disposeGroup(rec.group); objects.delete(id); }
   }
