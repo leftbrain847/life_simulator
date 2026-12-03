@@ -44,24 +44,25 @@ export const PEOPLE_CONFIG = {
   /** Shape tweaks an occasion's outfit gets (athletic sleeves pushed up). */
   outfitShape: { athletic: { shirt_sleeve: 0.62 }, sleep: { suit_fit: 0.35, shirt_fit: 0.3 } },
   outfitDefaults: {
-    everyday: { f: { style: 'shift_dress', top: '#3f6f8f', bottom: '#2c3440', accent: '#f2efe6', pattern: 'plain', shoes: 'boots', shoesColor: '#3b2f2a' },
-      m: { style: 'tee', top: '#4f7a5a', bottom: '#2f3a4a', accent: '#f2efe6', pattern: 'plain', shoes: 'sneakers', shoesColor: '#e8e4dc' } },
+    everyday: { f: { style: 'tee', top: '#ef6f5e', bottom: '#3b5b85', accent: '#f2efe6', pattern: 'plain', shoes: 'sneakers', shoesColor: '#f4f4f2' },
+      m: { style: 'tee', top: '#a9adb3', bottom: '#3b5b85', accent: '#f2efe6', pattern: 'plain', shoes: 'sneakers', shoesColor: '#f4f4f2' } },
     formal: { f: { style: 'tailored', top: '#2b2f3a', bottom: '#2b2f3a', accent: '#c9c3b0', pattern: 'plain', shoes: 'dress_shoes', shoesColor: '#1d1d22' },
       m: { style: 'suit', top: '#283048', bottom: '#283048', accent: '#c9c3b0', pattern: 'plain', shoes: 'oxfords', shoesColor: '#1d1d22' } },
-    sleep: { f: { style: 'tee', top: '#b9cde6', bottom: '#b9cde6', accent: '#f4f1ea', pattern: 'stripes', shoes: 'slippers', shoesColor: '#e9dccb' },
+    sleep: { f: { style: 'tee', top: '#c9d6e3', bottom: '#8fa3bf', accent: '#f4f1ea', pattern: 'plain', shoes: 'slippers', shoesColor: '#e9dccb' },
       m: { style: 'tee', top: '#9fb3c8', bottom: '#5d6f86', accent: '#e8e4dc', pattern: 'checks', shoes: 'slippers', shoesColor: '#e9dccb' } },
     athletic: { f: { style: 'tee', top: '#e0566b', bottom: '#23262e', accent: '#ffffff', pattern: 'plain', shoes: 'sneakers', shoesColor: '#f4f4f2' },
       m: { style: 'tee', top: '#2f80c9', bottom: '#23262e', accent: '#ffffff', pattern: 'plain', shoes: 'sneakers', shoesColor: '#f4f4f2' } },
   },
   /** Which frames each style suits (randomise only; anyone can wear anything). */
   styleFrames: { tee: ['f', 'm'], knit: ['f', 'm'], jacket_jeans: ['m', 'f'], shirt_jeans: ['m', 'f'], overalls: ['m', 'f'], sundress: ['f'], shift_dress: ['f'], blouse_skirt: ['f'], suit: ['m'], tailored: ['f', 'm'] },
-  shoesByKind: { everyday: ['sneakers', 'boots', 'loafers'], formal: ['oxfords', 'dress_shoes', 'loafers'], athletic: ['sneakers'], sleep: ['slippers'] },
+  shoesByKind: { everyday: ['sneakers', 'sneakers', 'sneakers', 'boots', 'loafers'], formal: ['oxfords', 'dress_shoes', 'loafers'], athletic: ['sneakers'], sleep: ['slippers'] },
   hairByFrame: { f: ['bob', 'curled_bob', 'ponytail', 'bun', 'braided_bun', 'crop', 'side_part'], m: ['crop', 'side_part', 'bald', 'crop', 'side_part'] },
   random: {
     wildness: 0.25,
     human: 0.75, // at wildness 0 a shape stays within this of ordinary
     touch: { body: 0.7, face: 0.55, hair: 0.35 },
-    makeup: { f: 0.55, m: 0.05 }, freckles: 0.2, pattern: 0.18,
+    makeup: { f: 0.55, m: 0.05 }, freckles: 0.2, pattern: 0.12,
+    patterns: ['stripes', 'checks', 'dots'], // what a random outfit may wear (pinstripe and plaid read old; the creator still offers them)
   },
   randomIds: { body: BODY.filter((x) => x !== 'gender' && x !== 'proportions'), face: FACE, hair: HAIRV.filter((x) => x !== 'hair_volume' && x !== 'hair_lift') },
   genes: { fromA: 0.3, fromB: 0.3, mutation: 0.12, skinSpread: 0.35, freckles: 0.6, skip: new Set(['lips_mix', 'blush', 'makeup_eyes', 'nails_mix']) },
@@ -72,8 +73,10 @@ export const PEOPLE_CONFIG = {
     eyes: ['#3b2a1e', '#5b4632', '#6b5a2b', '#4a6b3a', '#3b6b8a', '#6f8ea8', '#7a7a7a', '#2a2a2a'],
     lips: ['#b5525e', '#a0505a', '#c46a6a', '#8a3a48', '#d98b8b', '#7a3040', '#c9302c'],
     blush: ['#d0646a', '#e08a7a', '#c4567a', '#d99a8a'],
-    cloth: ['#f2efe6', '#d9d2c0', '#c8b07a', '#e0566b', '#d9773b', '#e8c24a', '#7fb069', '#4f7a5a', '#2f5d43', '#4fb3bf', '#3f6f8f', '#2f80c9', '#283048', '#7c5bc4', '#a65e8a', '#7a1f3d', '#33312e', '#1e1e22'],
-    bottoms: ['#2f3a4a', '#23262e', '#3b3a36', '#4a4f5a', '#5b6f8a', '#8a7a5a', '#d9d2c0', '#2c3440', '#3d4a3a'],
+    // tops: white, heather grey, black, navy, sky, sage, olive, mustard, coral, red, pink, lilac, teal, rust, cream
+    cloth: ['#f4f2ee', '#a9adb3', '#1e1e22', '#283048', '#8fb8de', '#9db59a', '#6b7247', '#d9a62e', '#ef6f5e', '#c9302c', '#f2b6c9', '#a99bd6', '#2f8f8a', '#b5532e', '#e8dcc4', '#2f80c9'],
+    // bottoms: denim mid, dark and light, black jeans, khaki, grey, olive
+    bottoms: ['#3b5b85', '#2e4467', '#6f8db5', '#1f2633', '#b9a77e', '#6b6f76', '#59603f'],
     shoes: ['#1d1d22', '#3b2f2a', '#6b4a32', '#e8e4dc', '#f4f4f2', '#7a1f3d', '#283048'],
   },
 };
