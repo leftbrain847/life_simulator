@@ -1,14 +1,16 @@
-// Copied from world_builder web/character/build.js at commit a5d559c (read-only reference), then adapted for Neighborhood:
+// Copied from world_builder web/character/build.js at commit a5d559c, then adapted for Neighborhood; ownInverses and keep()
+// match world_builder 619facc, where fixes 2 and 6 landed upstream:
 // imports point at this repo's vendor copies; the wardrobe is a table the game passes (setWardrobe) instead of the
 // street's cast manifest; base models load once and are cloned per figure (textures shared); the crowd helpers are gone.
 // LOCAL CHANGES to upstream (each marked 'LOCAL CHANGE' below; all are bug fixes worth taking upstream):
 //   1. normalizePerson: bake each mesh into metric model space with fresh skeletons (the packer folds the quantization
 //      scale into per-mesh inverse binds, which put borrowed garments at the wrong size and place).
-//   2. clonePerson: each clone owns its inverse binds (SkeletonUtils shares them; shapeBones edits them in place).
+//   2. ownInverses (upstream at 619facc): each clone owns its inverse binds (SkeletonUtils shares them; shapeBones edits
+//      them in place); clonePerson and makeShaper both call it.
 //   3. makeShaper: a cloned geometry gets its own userData (clones shared the body's rest arrays).
 //   4. coverSkin + CHAR.cover: body triangles wholly under a worn garment are dropped (skin poked through borrowed
 //      clothes); normals use the full index (geometry.userData.fullIndex).
-//   6. keep(): a load that fails leaves its cache, so a later call fetches again (a cached rejection never recovered).
+//   6. keep() (upstream at 619facc): a load that fails leaves its cache, so a later call fetches again.
 // Character looks on real townsperson models: a design (web/character/controls.js values, colours and choices) applied to
 // a packed person (public/street/people/<name>/). Loaded lazily: by the designer, and by the crowd when someone wears
 // a design (town.js asks for a 'c:<hash>' model).
@@ -32,8 +34,17 @@ const comp = (a, i, k) => (k === 0 ? a.getX(i) : k === 1 ? a.getY(i) : k === 2 ?
 
 export { prepPerson };
 let gltfLoader = null;
-/** LOCAL CHANGE (6): cache a load's promise, but forget it if it fails (the next call tries again). */
-function keep(map, key, make) {
+/**
+ * Give each skeleton under root its own inverse bind matrices. SkeletonUtils.clone hands every clone the source's
+ * Matrix4s, and shapeBones edits them in place: shaping one clone reshaped every other (as world_builder 619facc).
+ */
+export function ownInverses(root) {
+  const seen = new Set();
+  root.traverse((m) => { if (m.isSkinnedMesh && !seen.has(m.skeleton)) { seen.add(m.skeleton); m.skeleton.boneInverses = m.skeleton.boneInverses.map((x) => x.clone()); } });
+  return root;
+}
+/** Cache a load's promise, but forget it if it fails, so the next call tries again (as world_builder 619facc). */
+export function keep(map, key, make) {
   if (!map.has(key)) { const p = make(); map.set(key, p); p.catch(() => { if (map.get(key) === p) map.delete(key); }); }
   return map.get(key);
 }
@@ -70,9 +81,7 @@ export function normalizePerson(root) {
 export async function clonePerson(base, name) {
   const g = await loadPersonModel(base, name);
   const scene = cloneSkinned(g.scene);
-  // LOCAL CHANGE (2): SkeletonUtils.clone shares the source's inverse-bind Matrix4s between clones, and shapeBones edits
-  // them in place, so one figure's shape leaked into every figure on the same base. Each clone gets its own.
-  scene.traverse((m) => { if (m.isSkinnedMesh) m.skeleton.boneInverses = m.skeleton.boneInverses.map((x) => x.clone()); });
+  ownInverses(scene); // LOCAL CHANGE (2): one figure's shape must not leak into every figure on the same base
   return { scene, animations: g.animations };
 }
 
@@ -205,6 +214,7 @@ const isWhite = (hex) => /^#f{6}$/i.test(hex);
  */
 export function makeShaper(root, data, lib, o = {}) {
   root.updateMatrixWorld(true);
+  ownInverses(root); // as upstream 619facc (a no-op cost for a clone that already owns them)
   const base = o.base;
   const meshes = [];
   const fit = fitOf(root, data, lib); // the body on the base mesh, before anything is shaped (fit.js)

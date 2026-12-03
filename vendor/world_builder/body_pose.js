@@ -1,8 +1,4 @@
-// Copied from world_builder web/body_pose.js at commit a5d559c (read-only reference).
-// LOCAL CHANGE (one, upstreamable; each spot marked 'LOCAL CHANGE'): createBodies takes a fourth argument, extend(kit)
-// -> { layers?: { name: fn(n, it, w, t) }, props?: { name: [geometry, material, offset | null, place?(m, n, it)] } },
-// so a game adds layers and hand props in this module's own style (kit hands over aim, turn, ik, weighted, the body
-// frame and the bone lists) without forking it. With no extend, behaviour is unchanged.
+// Copied from world_builder web/body_pose.js at commit 619facc (unchanged; the extend hook this game uses is upstream).
 // Procedural body layers over the mocap clip: sit, kneel, lie, lean on a counter, and the hands (cup to mouth, hands on
 // a desk, wiping a counter, stirring a pot, praying, carrying, sweeping, handing over, reaching, a fighter's guard), plus
 // a head that turns toward whoever it is looking at, within limits. Which layers apply comes from body_map.js; each eases
@@ -30,7 +26,7 @@ export const POSE = {
 };
 
 // small shared props for the hands
-const SHARED_PROPS = (() => { // LOCAL CHANGE: renamed from PROPS (each crowd merges its own in)
+const SHARED_PROPS = (() => { // every crowd's props (each crowd adds its own: createBodies' extend)
   const m = (c, r = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
   const P = {
     cup: [new THREE.CylinderGeometry(0.038, 0.032, 0.095, 12), m(0xe9e2d2, 0.35), [0, -0.05, 0.03]],
@@ -53,8 +49,11 @@ const BONES = { hips: 'Hips', low: 'LowerBack', spine: 'Spine', chest: 'Spine1',
   la: 'LeftArm', lfa: 'LeftForeArm', lh: 'LeftHand', lfi: 'LeftFingerBase', ra: 'RightArm', rfa: 'RightForeArm', rh: 'RightHand', rfi: 'RightFingerBase' };
 
 /** The layer machinery for one crowd. parent: the group the people stand in (props are drawn there). */
-export function createBodies(parent, C = BODY, P = POSE, extend = null) { // LOCAL CHANGE: extend
-  let kit = null; // LOCAL CHANGE: the tools extend() is handed (set below, once they exist)
+// extend(kit) -> { layers?: { name: fn(n, it, w, t) }, props?: { name: [geometry, material, offset | null, place?(m, n, it, kit)] } }
+// lets a game add layers and hand props in this module's own style (kit: aim, turn, ik, weighted, the body frame and
+// the bone lists) without forking it. With no extend, nothing changes.
+export function createBodies(parent, C = BODY, P = POSE, extend = null) {
+  let kit = null; // the tools extend() is handed (set below, once they exist)
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), dir = new THREE.Vector3();
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
   const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
@@ -365,7 +364,7 @@ export function createBodies(parent, C = BODY, P = POSE, extend = null) { // LOC
   }
 
   // ---------- props in the hands
-  // LOCAL CHANGE: this crowd's props are the shared ones plus any extend() adds
+  // this crowd's props are the shared ones plus any extend() adds
   const PROPS = { ...SHARED_PROPS };
   function prop(n, name, on) {
     n.props ??= {};
@@ -389,7 +388,7 @@ export function createBodies(parent, C = BODY, P = POSE, extend = null) { // LOC
       m.position.copy(top).addScaledVector(d.normalize(), len / 2 - 0.1); m.quaternion.setFromUnitVectors(UP, d.clone().negate()); m.scale.set(it.sc, len, it.sc);
       m.bristles.position.copy(foot).addScaledVector(UP, 0.02); m.bristles.rotation.set(0, it.heading, 0); m.bristles.scale.setScalar(it.sc); return;
     }
-    const [, , off, place] = PROPS[want]; if (place) { place(m, n, it, kit); return; } // LOCAL CHANGE: a prop may place itself
+    const [, , off, place] = PROPS[want]; if (place) { place(m, n, it, kit); return; } // a prop may place itself
     wp(b.rh, v1);
     if (b.rfi) { wp(b.rfi, v2); v1.lerp(v2, 0.6); }
     m.position.copy(v1).addScaledVector(F, off[2] * it.sc).addScaledVector(UP, off[1] * it.sc).addScaledVector(R, off[0] * it.sc);
@@ -398,7 +397,7 @@ export function createBodies(parent, C = BODY, P = POSE, extend = null) { // LOC
     if (want === 'pan') { if (n.potAt) { m.bristles.position.copy(n.potAt).addScaledVector(UP, 0.04 * it.sc); m.bristles.scale.setScalar(it.sc); } else m.bristles.visible = false; }
   }
 
-  // LOCAL CHANGE: a game's own layers, written with the same tools
+  // a game's own layers, written with the same tools
   kit = { aim, turn, ik, weighted, wp, surface, within, restPoint, F, R, PITCH, UP, DOWN, LEGS, ARMS, SPINE, HEAD, L, P, C };
   if (extend) { const x = extend(kit) || {}; Object.assign(L, x.layers || {}); Object.assign(PROPS, x.props || {}); }
 
