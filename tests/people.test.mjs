@@ -138,3 +138,22 @@ test('life stages: a child is small mostly by scale, not by a deep age shape (de
 test('the standing idle under the layers is the authored one (the capture idle clasps the hands, too high on a child)', () => {
   assert.deepEqual(clipFor('idle'), { kind: 'authored', name: 'idle' });
 });
+
+test('modern clothes: styles carry their shape and weave into the spec; preset looks are complete and survive normalizing', async () => {
+  const { PRESET_LOOKS, presetsFor, presetOf, presetOutfit } = await import('../src/render/people/spec.js');
+  const { flattenPixels } = await import('../src/render/people/cloth.js');
+  const look = defaultLook('f'); look.outfits.everyday = presetOutfit('summer');
+  const s = toSpec(look, { outfit: 'everyday' });
+  assert.ok(s.values.suit_hem < 1, 'a midi dress is shorter than the packed one'); assert.ok(s.detail.suit < 0.5, 'and plainer');
+  for (const [id, p] of Object.entries(PRESET_LOOKS)) {
+    assert.ok(OUTFITS[p.style] && SHOES[p.shoes], id);
+    for (const k of p.kinds) assert.ok(OUTFIT_KINDS.includes(k), `${id} ${k}`);
+    const l = defaultLook('m'); l.outfits[p.kinds[0]] = presetOutfit(id);
+    assert.equal(presetOf(normalizeLook(l).outfits[p.kinds[0]]), id, `${id} survives normalizeLook`);
+  }
+  for (const k of OUTFIT_KINDS) assert.ok(presetsFor(k).length >= 1, k);
+  assert.ok(!Object.values(PRESET_LOOKS).some((p) => p.pattern === 'pinstripe'));
+  // the weave flattens toward the mean, keeping the mean
+  const px = new Uint8ClampedArray([40, 40, 40, 255, 200, 200, 200, 255]); const mean = flattenPixels(px, 0.25);
+  assert.ok(Math.abs(mean - 120) < 1); assert.ok(px[0] > 90 && px[4] < 150);
+});

@@ -74,7 +74,7 @@ const mealCost = (ctx) => SIM.cooking.mealCostPerServing * Math.max(2, household
 
 // ---------------------------------------------------------------- the table
 
-export const INTERACTIONS = {
+const TABLE = {
   // ------------------------------------------------ food
   grab_snack: {
     cost: () => SIM.cooking.snackCost,
@@ -267,8 +267,9 @@ export const INTERACTIONS = {
     sleeps: true,
     est: 420, anim: 'sleep', ages: ALL, category: 'need', autonomous: true,
     ads: (ctx) => ({ energy: 80 * bedQuality(ctx.item) * sleepTimeFactor(ctx), comfort: 12 }),
-    bonus: (ctx) => (sleepTimeFactor(ctx) > 1 ? SIM.autonomy.sleepNightBonus * (1 - ctx.nb.needs.energy / 100) : 0),
-    check: (ctx) => needsWorking(ctx) || (ctx.nb.needs.energy > 92 ? 'not_tired' : null),
+    bonus: (ctx) => (isNight(ctx.world, ctx.nb) ? SIM.autonomy.sleepNightBonus * (1 - ctx.nb.needs.energy / 100) + SIM.rest.bedtimePull : 0),
+    // at night anyone up goes back to bed, rested or not
+    check: (ctx) => needsWorking(ctx) || (ctx.nb.needs.energy > (isNight(ctx.world, ctx.nb) ? SIM.rest.nightSleepUpTo : 92) ? 'not_tired' : null),
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 16 * 60, anim: 'sleep', seat: true, sleeping: true, spots: onSeat }],
     tick: (ctx, act, m) => {
       const q = bedQuality(ctx.item);
@@ -472,7 +473,7 @@ export const INTERACTIONS = {
     est: 10, anim: 'clean', ages: ALL, category: 'chore', autonomous: true, implicit: true,
     applies: (obj, world) => obj.item === 'puddle' || (obj.state?.dirt || 0) > SIM.objects.dirtyAt || obj.state?.dishes > 0 || (world && spoiled(world, obj)),
     ads: (ctx) => ({ room: ctx.obj.item === 'puddle' ? 40 : ctx.obj.state.dishes ? 14 * ctx.obj.state.dishes : 24 }),
-    check: (ctx) => (INTERACTIONS.clean.applies(ctx.obj, ctx.world) ? null : 'already_clean'),
+    check: (ctx) => (TABLE.clean.applies(ctx.obj, ctx.world) ? null : 'already_clean'),
     plan: (ctx) => [{ obj: ctx.obj.id, dur: ctx.obj.item === 'puddle' ? 6 : ctx.obj.state.dishes ? 4 : 12, anim: 'clean', spots: standSpot }],
     skill: { name: 'cleaning', rate: 1 },
     done: (ctx) => {
@@ -486,7 +487,8 @@ export const INTERACTIONS = {
     fixes: true,
     est: 45, anim: 'fix', ages: BIG, category: 'chore', autonomous: true, implicit: true,
     applies: (obj) => !!obj.state?.broken && !obj.state?.fire,
-    ads: (ctx) => ({ room: 12 }), bonus: (ctx) => (essential(ctx.item) ? 14 : 3) * (ctx.nb.skills.mechanical >= 2 ? 1.3 : 0.8),
+    // fixing the toilet (fridge, shower) is how a bursting (hungry, grubby) person gets what they need
+    ads: (ctx) => ({ room: 12, ...(servesNeed(ctx.item) ? { [servesNeed(ctx.item)]: 25 } : {}) }), bonus: (ctx) => (essential(ctx.item) ? 14 : 3) * (ctx.nb.skills.mechanical >= 2 ? 1.3 : 0.8),
     check: (ctx) => (!ctx.obj.state?.broken ? 'not_broken' : repairingIt(ctx) ? 'someone_on_it'
       : ctx.order.by === 'auto' && repairCalled(ctx) ? 'repair_coming' : null),
     plan: (ctx) => [{ obj: ctx.obj.id, dur: Math.round(SIM.objects.repairBaseMinutes / (1 + ctx.nb.skills.mechanical * 0.25)), anim: 'fix', spots: standSpot }],
@@ -613,6 +615,17 @@ export const INTERACTIONS = {
 
 };
 
+// Night: between someone's bedtime and wake hour, free will only does what can not wait (the toilet, a bite,
+// a baby, a fire) and goes back to bed; everything else scores SIM.rest.nightPenalty lower.
+function nightly(id, def) {
+  if (!def.autonomous || SIM_NIGHT_OK.has(id)) return def;
+  const bonus = def.bonus;
+  return { ...def, bonus: (ctx) => (bonus ? bonus(ctx) : 0) - (isNight(ctx.world, ctx.nb) ? SIM.rest.nightPenalty : 0) };
+}
+const SIM_NIGHT_OK = new Set(['sleep', 'use_toilet', 'grab_snack', 'have_quick_meal', 'grab_plate', 'eat', 'wash_hands', 'extinguish',
+  'clean', 'repair', 'call_repair', 'feed_baby', 'change_diaper', 'put_baby_to_sleep', 'play_with_baby', 'pay_bills']);
+export const INTERACTIONS = Object.fromEntries(Object.entries(TABLE).map(([id, def]) => [id, nightly(id, def)]));
+
 
 // ---------------------------------------------------------------- helpers used above
 
@@ -697,8 +710,8 @@ function wakeUp(ctx, act) {
   // alarm: work or school soon
   const shift = nextShift(world, nb);
   if (shift && shift.start - world.t <= SIM.careers.wakeBeforeMinutes && shift.start > world.t && nb.needs.energy >= 40) return true;
-  // at night they stay in bed even when rested (no cooking at 2 am, no chatting at 5), up to a long night's sleep
-  if (isNight(world, nb)) return nb.needs.energy >= N.fullAt && world.t - act.doSince >= R.maxNightMinutes;
+  // at night they stay in bed even when rested: no cooking at 2 am, no chatting at 5
+  if (isNight(world, nb)) return false;
   if (nb.needs.energy >= N.fullAt) return true;
   // in the morning they get up once rested enough
   return nb.needs.energy >= R.morningWakeEnergy;
@@ -792,6 +805,8 @@ function dishesOnLot(world, nb) {
 
 const ESSENTIAL = ['toilet', 'shower', 'bathtub', 'fridge', 'stove', 'sink'];
 function essential(item) { return ESSENTIAL.some((k) => isKind(item, k)); }
+const SERVES = [['toilet', 'bladder'], ['fridge', 'hunger'], ['stove', 'hunger'], ['shower', 'hygiene'], ['bathtub', 'hygiene']];
+function servesNeed(item) { return SERVES.find(([k]) => isKind(item, k))?.[1] || null; }
 function brokenOn(ctx) { return all(ctx.world, ctx.nb, (o) => !!o.state?.broken); }
 
 function callable(ctx) {

@@ -2,9 +2,8 @@
 // (./interactions.js), the game's own tuning knobs, deliveries (pizza, repair service), kinds of mess and the
 // catalog conventions. src/sim/index.js hands this to setGame(); nothing here holds engine mechanics.
 import {
-  SIM, emit, itemOf, objectsOn, presentOn, lotEntry, isKind, textList,
+  SIM, emit, itemOf, objectsOn, lotEntry, isKind, textList,
 } from '../../vendor/world_builder/engine/household/kit.js';
-import { sendHome } from '../../vendor/world_builder/engine/household/visitors.js';
 import { INTERACTIONS } from './interactions.js';
 import { TRAITS, MAX_TRAITS } from '../content/traits.js';
 import { SOCIALS } from '../content/socials.js';
@@ -50,7 +49,9 @@ export const TUNING = {
     wakeHour: { child: 6, teen: 6, adult: 6, elder: 6 },
     morningWakeEnergy: 80, // out of bed after wakeHour once energy is this high
     wakeForNeedBelow: 10, // a bladder or hunger this low gets them up at any hour
-    maxNightMinutes: 11 * 60, // a fully rested sleeper gets up after this long even before wakeHour
+    nightSleepUpTo: 100, // at night anyone awake may go back to bed, however rested
+    bedtimePull: 30, // extra score for bed at night
+    nightPenalty: 60, // score taken off everything else free will could do at night (see interactions.js nightly)
     napMaxMinutes: 90,
     napAgainAfterRecent: 45, // free will does not nap again while recent nap minutes (decaying) are above this
   },
@@ -112,17 +113,6 @@ export const PENDING = {
   },
 };
 
-// Workaround for an engine bug (to fix upstream): a guest on the way out whose walk is cut short (a fire makes them
-// panic) keeps visit.leaving set and is never sent home again, so they stay for days. Once an hour, send them again.
-export function hourly(world, hid) {
-  const lot = world.households[hid]?.lot;
-  for (const nb of presentOn(world, lot)) {
-    if (!nb.visit?.leaving || nb.action?.base === 'leave_lot' || nb.queue.some((q) => q.base === 'leave_lot')) continue;
-    nb.visit.leaving = false;
-    sendHome(world, nb);
-  }
-}
-
 // routine happenings the sim layer drops instead of reporting (fewer, more meaningful events)
 export const EVENTS = { skillNewsFrom: 3 };
 export function routineEvent(e) {
@@ -144,5 +134,5 @@ export const GAME = {
   commonWants: ['chat', 'watch_tv', 'take_shower', 'skill_any'],
   names: { first: randomFirst, last: randomLast },
   interactions: INTERACTIONS, texts: TEXTS, tuning: TUNING, hideReasons: HIDE_REASONS,
-  pending: PENDING, messOf, kinds: KINDS, routineEvent, hourly,
+  pending: PENDING, messOf, kinds: KINDS, routineEvent,
 };
