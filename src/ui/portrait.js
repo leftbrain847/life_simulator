@@ -15,20 +15,51 @@ export function portraitColors(n) {
   return {
     skin: first(L.skin, L.skinColor, L.skin_color, L.body?.skin, L.colors?.skin) || SKINS[h % SKINS.length],
     hair: first(L.hair, L.hairColor, L.hair_color, L.hair?.color, L.colors?.hair) || (n.age === 'elder' ? '#d8d4cc' : HAIRS[(h >>> 4) % 6]),
-    shirt: first(L.shirt, L.top, L.outfit?.top?.color, L.outfit?.color, L.colors?.top, L.colors?.shirt) || SHIRTS[(h >>> 8) % SHIRTS.length],
+    shirt: first(L.outfits?.everyday?.top, L.shirt, L.top, L.outfit?.top?.color, L.outfit?.color, L.colors?.top, L.colors?.shirt) || SHIRTS[(h >>> 8) % SHIRTS.length],
+    eyes: first(L.eyes) || '#2a2f45',
     bg: LIVE.ui.portraitColors[(h >>> 12) % LIVE.ui.portraitColors.length],
+  };
+}
+
+/**
+ * The portrait's hair: the look's style (the creator's HAIR ids: crop, side_part, bob, curled_bob, ponytail, bun,
+ * braided_bun, bald), else one picked from the id for neighbors without a look.
+ */
+export function hairStyleOf(n, h = hash(n.id || 'x')) {
+  const id = n.look?.hair;
+  if (typeof id === 'string' && HAIR_SHAPES[id]) return id;
+  const pool = n.gender === 'f' ? ['bob', 'ponytail', 'bun', 'curled_bob'] : ['crop', 'side_part', 'crop'];
+  return pool[(h >>> 3) % pool.length];
+}
+const TOP = {
+  crop: 'M18.5 27c0-9 6-13.5 13.5-13.5S45.5 18 45.5 27c-4-3-8-4.5-13.5-4.5S22.5 24 18.5 27z',
+  side: 'M17.5 29c-1-10 5-16 14.5-16 9 0 15 5 14.5 15-3-6-9-7-13-7-6 0-11 3-16 8z',
+  full: 'M17 30c-1-11 6-17 15-17s16 6 15 17c-2-5-6-9-11-9-2 3-8 6-19 9z',
+  curls: 'M17 30c-2-6 0-9 3-11 1-4 5-6 8-5 3-2 7-2 9 0 4-1 7 2 7 5 3 2 4 6 2 11-3-5-8-8-15-8s-11 3-14 8z',
+};
+const HAIR_SHAPES = {
+  crop: { top: TOP.crop },
+  side_part: { top: TOP.side },
+  bob: { top: TOP.full, back: 'M15 28c-2 9-1 15 2 18h30c3-3 4-9 2-18z' },
+  curled_bob: { top: TOP.curls, back: 'M14 29c-3 8-1 14 3 17 2 1 4-1 6 0h18c2-1 4 1 6 0 4-3 6-9 3-17z' },
+  ponytail: { top: TOP.full, back: 'M44 22c7 2 9 10 6 20-1 4-4 6-6 5 2-6 2-14 0-25z' },
+  bun: { top: TOP.full, back: 'M32 6a7 6 0 1 1 0 12 7 6 0 1 1 0-12z' },
+  braided_bun: { top: TOP.full, back: 'M32 5a8 7 0 1 1 0 14 8 7 0 1 1 0-14zM27 9h10M26.5 12h11M27 15h10' },
+  bald: {},
+};
+function hairShapes(style, color) {
+  const S = HAIR_SHAPES[style] || {};
+  return {
+    hairBack: S.back ? `<path d="${S.back}" fill="${color}" stroke="${color}" stroke-width="0.6"/>` : '',
+    hairTop: S.top ? `<path d="${S.top}" fill="${color}"/>` : '',
   };
 }
 
 /** An SVG bust. size in px. */
 export function portraitSvg(n, size = 48) {
-  const c = portraitColors(n), h = hash(n.id || 'x'), long = n.gender === 'f' ? (h >>> 3) % 3 !== 0 : (h >>> 3) % 5 === 0;
+  const c = portraitColors(n), h = hash(n.id || 'x');
   const kid = n.age === 'child' || n.age === 'toddler' || n.age === 'baby', s = kid ? 0.86 : 1, dy = kid ? 6 : 0;
-  const hairBack = long ? `<path d="M15 27c-2 10 0 18 3 21h28c3-3 5-11 3-21z" fill="${c.hair}"/>` : '';
-  const hairTop = (h >>> 6) % 3 === 0
-    ? `<path d="M18 27c0-9 6-14 14-14s14 5 14 14c-4-3-8-6-14-6s-10 3-14 6z" fill="${c.hair}"/>`
-    : (h >>> 6) % 3 === 1 ? `<path d="M17.5 29c-1-10 5-16 14.5-16 9 0 15 5 14.5 15-3-6-9-7-13-7-6 0-11 3-16 8z" fill="${c.hair}"/>`
-      : `<path d="M18 26c1-8 7-12 14-12s13 4 14 12c-5 0-9-3-11-6-3 4-9 6-17 6z" fill="${c.hair}"/>`;
+  const { hairBack, hairTop } = hairShapes(hairStyleOf(n, h), c.hair);
   return `<svg class="nb-portrait" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
     <circle cx="32" cy="32" r="32" fill="${c.bg}"/>
     <g transform="translate(${32 - 32 * s} ${dy + 32 - 32 * s}) scale(${s})">
@@ -36,7 +67,7 @@ export function portraitSvg(n, size = 48) {
       <path d="M10 64c1-11 10-17 22-17s21 6 22 17z" fill="${c.shirt}"/>
       <path d="M27 42h10v7c-2 2-8 2-10 0z" fill="${c.skin}"/>
       <ellipse cx="32" cy="30" rx="13" ry="14.5" fill="${c.skin}"/>
-      <circle cx="27" cy="31" r="1.6" fill="#2a2f45"/><circle cx="37" cy="31" r="1.6" fill="#2a2f45"/>
+      <circle cx="27" cy="31" r="1.9" fill="${c.eyes}"/><circle cx="37" cy="31" r="1.9" fill="${c.eyes}"/><circle cx="27" cy="31" r="0.9" fill="#1d2030"/><circle cx="37" cy="31" r="0.9" fill="#1d2030"/>
       <path d="M28.5 37.5q3.5 2.6 7 0" stroke="#2a2f45" stroke-width="1.6" fill="none" stroke-linecap="round"/>
       <circle cx="24.5" cy="35" r="2" fill="#ff8f80" opacity=".35"/><circle cx="39.5" cy="35" r="2" fill="#ff8f80" opacity=".35"/>
       ${hairTop}

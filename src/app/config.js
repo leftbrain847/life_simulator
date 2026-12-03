@@ -46,6 +46,7 @@ export const LIVE = {
     tapSlop: 10, // px of movement that still counts as a tap
     longPress: 520, // ms
   },
+  loading: { figureSeconds: 15 }, // the moving-in card waits at most this long for the household's figures
   render: {
     assets: 'assets/', // where public/assets is served, relative to the page (works under /life_simulator/ on Pages)
     quality: { low: { ao: false, post: false, shadow: 1024, dpr: 1 }, medium: { ao: false, post: true, shadow: 2048, dpr: 1.25 }, high: { ao: true, post: true, shadow: 2048, dpr: 1.75 } },

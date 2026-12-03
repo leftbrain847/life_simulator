@@ -113,7 +113,9 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
 
   // ------------------------------------------------------------------ input: gestures on the canvas
   // picking: false while a mode (build) owns taps on the canvas
-  const view = { canvas, renderer, scene, camera, rig, onTap: null, onLongPress: null, device, picking: true, get lotView() { return lotView; }, levelHeight: LEVEL_H };
+  const view = { canvas, renderer, scene, camera, rig, onTap: null, onLongPress: null, device, picking: true, get lotView() { return lotView; }, levelHeight: LEVEL_H,
+    /** Is this Neighbor drawn as a real figure yet (the loading card waits for the household)? */
+    figureReady: (id) => !!people.figureOf?.(id) };
   const unbind = bindPointer(canvas, gestures, {
     tap(e) { if (!view.picking) return; view.lastTap = { x: e.clientX, y: e.clientY }; const hit = view.pick(e.clientX, e.clientY); if (hit.kind !== 'none') showRipple(hit); view.onTap?.(hit, e); },
     long(e) { if (!view.picking) return; const hit = view.pick(e.clientX, e.clientY); view.onLongPress?.(hit, e); },

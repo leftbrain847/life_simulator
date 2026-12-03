@@ -3,10 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#1b2230">
+  <meta name="theme-color" content="#2a2f45">
+  <meta name="description" content="A life simulation: make a family, give them a home, and see what kind of life they build.">
   <title>Neighborhood</title>
+  <!-- installable on phones: everything relative, so it works under /life_simulator/ on Pages -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Neighborhood">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <!-- the loading card shown while the first script downloads (src/main.js removes it; same look as src/ui/loading.js) -->
+  <style>
+    #nb-boot { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: radial-gradient(circle at 50% 35%, #fff6e8, #f3e3cc 70%); font: 700 15px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #2a2f45; }
+    #nb-boot div { width: min(320px, 80vw); text-align: center; }
+    #nb-boot img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 8px 24px rgba(42, 47, 69, .15); }
+    #nb-boot b { display: block; height: 10px; margin-top: 14px; border-radius: 999px; background: rgba(42, 47, 69, .12); overflow: hidden; }
+    #nb-boot b::after { content: ""; display: block; width: 40%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ff7a59, #ffb547); animation: nb-boot 1.2s ease-in-out infinite; }
+    @keyframes nb-boot { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  </style>
 </head>
 <body>
+  <div id="nb-boot" role="status" aria-label="Loading"><div><img src="./icons/icon-192.png" alt=""><p>Loading…</p><b></b></div></div>
   <div id="app"></div>
   <script type="module" src="./src/main.js"></script>
 </body>

@@ -111,14 +111,8 @@ export function mergeStatic(root, keep = () => false) {
 
 const hashStr = (s) => [...String(s)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 2166136261);
 
-/** Wall bounding box of a lot's ground level (lot metres), or null for an empty lot. */
-export function houseBox(lot) {
-  const walls = lot.levels?.[0]?.walls || [];
-  if (!walls.length) return null;
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const w of walls) { minX = Math.min(minX, w.x0, w.x1); maxX = Math.max(maxX, w.x0, w.x1); minZ = Math.min(minZ, w.z0, w.z1); maxZ = Math.max(maxZ, w.z0, w.z1); }
-  return { minX, maxX, minZ, maxZ, w: maxX - minX, d: maxZ - minZ };
-}
+export { houseBox } from '../app/game.js'; // moved: the neighborhood screen needs it without three.js
+import { houseBox } from '../app/game.js';
 
 const WALL_KIND = (m = '') => (m.startsWith('brick') ? 'brick' : m.startsWith('siding') ? 'clapboard' : 'stucco');
 const SIDING = { siding_white: '#eeeae2', siding_blue: '#a9c0d2', siding_grey: '#b3b7ba', brick_red: '#a9553f' };
