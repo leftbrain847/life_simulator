@@ -125,3 +125,16 @@ test('resolveChannels scales targets to the body and keeps seats at furniture he
   assert.ok(Math.abs(s.hips[1] * body.scale - 0.57) < 1e-9, 'hips on the seat in world metres');
   assert.ok(Math.abs(s.handR[1] - (s.hips[1] + 0.08)) < 1e-9);
 });
+
+test('life stages: a child is small mostly by scale, not by a deep age shape (deep age pulls the arms into the torso)', () => {
+  const look = defaultLook('f');
+  const kid = toSpec(look, { age: 'child' }), teen = toSpec(look, { age: 'teen' }), adult = toSpec(look, { age: 'adult' });
+  assert.ok(kid.values.age >= -0.55, `child age shape ${kid.values.age} is past where the arms stay outside the body`);
+  assert.ok(kid.values.age < teen.values.age && teen.values.age < (adult.values.age || 0) + 1e-9);
+  assert.ok(kid.scale < teen.scale && teen.scale <= adult.scale);
+  assert.ok(kid.scale * (1 + (kid.values.height || 0) * 0.15) < 0.85, 'a child stands well below an adult');
+});
+
+test('the standing idle under the layers is the authored one (the capture idle clasps the hands, too high on a child)', () => {
+  assert.deepEqual(clipFor('idle'), { kind: 'authored', name: 'idle' });
+});

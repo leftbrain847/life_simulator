@@ -17,6 +17,8 @@ export const MOTION_CONFIG = {
   /** The body these poses were written for: its hip height (m). Other bodies scale targets by theirs. */
   refHip: 0.98,
   fade: 0.35,
+  /** the standing idle under the layers: 'authored' (MOTIONS.idle) or 'capture' (the CMU idle every person carries) */
+  idle: 'authored',
 };
 
 // ------------------------------------------------------------------------------------------------ helpers
@@ -48,6 +50,7 @@ export const MOTION_NAMES = MOTIONS.map((m) => m.name);
 export const CAPTURE = { walk: 'walk', run: 'run', talk: 'talk' };
 /** The clip a behaviour's clip name plays: { kind: 'capture' | 'authored', name } (anything else: the authored idle). */
 export function clipFor(anim) {
+  if (anim === 'idle' && MOTION_CONFIG.idle === 'capture') return { kind: 'capture', name: 'idle' };
   if (CAPTURE[anim]) return { kind: 'capture', name: CAPTURE[anim] };
   if (MOTION_NAMES.includes(anim)) return { kind: 'authored', name: anim };
   return { kind: 'authored', name: 'idle' };

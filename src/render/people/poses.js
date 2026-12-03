@@ -7,7 +7,7 @@ import { cycle, wave } from '../../../vendor/world_builder/body_map.js';
 
 export const POSES = {
   rhythm: { wave: [0.55], laugh: [0.42, 0.5], cry: [0.9], scrub: [0.5], dance: [0.95], jacks: [0.9, 0.5], paint: [1.4], strum: [0.32], tinker: [0.8], type: [0.22], book: [9, 0.08] },
-  wave: { up: 0.3, out: 0.32, ahead: 0.08, swing: 0.09 },
+  wave: { up: 0.16, out: 0.3, ahead: 0.14, swing: 0.08 },
   phone: { ear: [0.09, -0.03, 0.01], other: [0.16, -0.32, 0.12] }, // [out, down, ahead] from the head
   think: { chin: [0.0, -0.11, 0.11], wrist: 0.05, across: [0.06, -0.3, 0.16] },
   cry: { face: [0.045, -0.05, 0.1], bow: 0.18, sob: 0.035 },

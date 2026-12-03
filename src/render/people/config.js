@@ -36,7 +36,7 @@ export const PEOPLE_CONFIG = {
    * figure's uniform scale, `grey` how far the hair greys.
    */
   stages: {
-    child: { values: { age: -1, height: -0.6, b_head: 1.08 }, keep: 0.5, scale: 0.86, grey: 0 },
+    child: { values: { age: -0.5, height: -0.2, b_head: 1.1 }, keep: 0.5, scale: 0.8, grey: 0 },
     teen: { values: { age: -0.42, height: -0.15 }, keep: 0.85, scale: 0.97, grey: 0 },
     adult: { values: {}, keep: 1, scale: 1, grey: 0 },
     elder: { values: { age: 0.75, head_age: 0.5, eye_bags: 0.4 }, keep: 1, scale: 0.98, grey: 0.85 },
