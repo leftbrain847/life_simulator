@@ -328,7 +328,7 @@ input[type=range].nb-range { width: 100%; accent-color: var(--coral); min-height
   .nb-toasts { top: auto; bottom: calc(var(--sheet-h, 120px) + 90px); left: 10px; right: 10px; width: auto; }
   .nb-modehost { bottom: calc(64px + var(--sab)); left: 6px; right: 6px; }
   .nb-paused-banner { top: calc(60px + var(--sat)); }
-  .nb-coach { top: calc(58px + var(--sat)); font-size: 13px; width: calc(100% - 20px); }
+  .nb-coach { top: calc(58px + var(--sat)); font-size: 13px; left: 10px; right: 64px; transform: none; max-width: none; }
   .nb-hud.mode-build .nb-sheet, .nb-hud.mode-buy .nb-sheet { display: none; }
 }
 @media (max-width: 380px) { .nb-clock .d { display: none; } }
@@ -358,6 +358,7 @@ input[type=range].nb-range { width: 100%; accent-color: var(--coral); min-height
   .nb-modes button span { display: none; }
   .nb-hud.sheet-open .nb-modes, .nb-hud.sheet-open .nb-tools { display: flex; }
   .nb-modehost { left: calc(10px + var(--sal)); bottom: calc(60px + var(--sab)); }
+  .nb-coach { left: calc(320px + var(--sal)); right: calc(10px + var(--sar)); transform: none; max-width: none; top: calc(62px + var(--sat)); }
   .nb-hud.mode-build .nb-sheet, .nb-hud.mode-buy .nb-sheet { display: none; }
 }
 @media (min-width: 701px) and (min-height: 501px) {

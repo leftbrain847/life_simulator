@@ -57,8 +57,10 @@ export function openPie(host, opts) {
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { focus = (focus - 1 + n) % n; root.querySelector(`[data-i="${focus}"]`)?.focus(); e.preventDefault(); }
     else if (/^[1-9]$/.test(e.key)) choose(+e.key - 1);
   };
-  root.addEventListener('pointerdown', (e) => { if (e.target === root) { e.preventDefault(); close(); } });
-  root.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) choose(+b.dataset.i); else if (e.target.closest('[data-a=close]')) close(); });
+  root.addEventListener('pointerdown', (e) => { if (e.target === root && performance.now() - openedAt > 100) { e.preventDefault(); close(); } });
+  // the tap that opened the pie still sends its click (touch); it lands on the hub under the finger: ignore it
+  const openedAt = performance.now();
+  root.addEventListener('click', (e) => { if (performance.now() - openedAt < 400) return; const b = e.target.closest('[data-i]'); if (b) choose(+b.dataset.i); else if (e.target.closest('[data-a=close]')) close(); });
   addEventListener('keydown', key);
   draw(); host.appendChild(root);
   return { close, root };
