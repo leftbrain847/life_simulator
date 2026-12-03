@@ -39,6 +39,9 @@ export class Kit {
     this.lights = [];
     this.origin = [this.W / 2, 0, this.D / 2];
     this.n = 0;
+    // recipe facts the state layer uses: { screen: 'tv'|'pc', surface: top height (m), wet: plumbing that can leak }
+    this.meta = {};
+    if (item.surfaceHeight) this.meta.surface = item.surfaceHeight;
   }
 
   /** A shared material: kind from props_materials, colour (defaults to the chosen swatch). */
@@ -203,6 +206,7 @@ export class Kit {
       g.add(anchor);
     }
     g.userData.parts = parts;
+    g.userData.meta = { ...this.meta };
     g.userData.tris = tris;
     return g;
   }

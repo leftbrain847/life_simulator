@@ -79,6 +79,7 @@ export const KITCHEN = {
     k.box(k.m('matte', '#222222'), 0.94, 0.1, 0.02, 0, 0.02, z0 + 0.32, { r: 0.004 });
   },
   dishwasher(k, it, c) {
+    k.meta.wet = true;
     const panel = appliance(k, c);
     const { front } = cabinet(k, '#efece6', { doors: 0, drawer: false });
     k.box(panel, 0.96, 0.7, 0.02, 0, 0.1, front - 0.03, { r: 0.006 });
@@ -103,6 +104,7 @@ export const KITCHEN = {
     k.box(k.m('plastic', '#1d1d1d'), 0.1, 0.02, 0.08, 0, 0.03, z0 + 0.17, { r: 0.008 });
   },
   toilet_basic(k, it, c) {
+    k.meta.wet = true;
     const cer = k.m('ceramic', c), chrome = k.m('chrome', '#e0e0e0'), z0 = -0.5;
     // tank
     k.box(cer, 0.4, 0.36, 0.17, 0, 0.42, z0 + 0.1, { r: 0.03 });
@@ -116,6 +118,7 @@ export const KITCHEN = {
     k.cyl(k.m('ceramic', lighten(c, 0.2)), 0.18, 0.02, 0, 0.45, z0 + 0.22, { sz: 1.3, rx: -1.35, cy: true, name: 'lid', seg: k.q.curve * 2 });
   },
   toilet_deluxe(k, it, c) {
+    k.meta.wet = true;
     const cer = k.m('ceramic', c), z0 = -0.5;
     k.box(k.m('matte', '#e7e4de'), 0.6, 1.1, 0.12, 0, 0, z0 + 0.06, { r: 0.01 });
     k.box(k.m('chrome', '#e0e0e0'), 0.24, 0.16, 0.01, 0, 0.9, z0 + 0.125, { r: 0.01 });
@@ -126,6 +129,8 @@ export const KITCHEN = {
     k.cyl(k.m('ceramic', lighten(c, 0.15)), 0.2, 0.025, 0, 0.405, z0 + 0.39, { sz: 1.4, name: 'seat', seg: k.q.curve * 2 });
   },
   sink_kitchen(k, it, c) {
+    k.meta.wet = true;
+    k.meta.surface = 0.92;
     const { H, zc } = cabinet(k, c, { top: 'laminate', drawer: false });
     const steel = k.m('brushed', '#d6d9dc');
     k.box(steel, 0.62, 0.006, 0.46, 0, H + 0.001, zc, { r: 0.002 });
@@ -136,6 +141,7 @@ export const KITCHEN = {
     k.box(k.m('water', '#bfe6f5'), 0.5, 0.004, 0.36, 0, H - 0.06, zc + 0.01, { name: 'water', hidden: true, cast: false });
   },
   sink_bathroom(k, it, c) {
+    k.meta.wet = true;
     const cer = k.m('ceramic', c), z0 = -0.5;
     k.lathe(cer, [[0, 0], [0.12, 0], [0.11, 0.02], [0.07, 0.1], [0.06, 0.6], [0.08, 0.68], [0, 0.68]], 0, 0, z0 + 0.22, { sz: 0.8 });
     k.lathe(cer, [[0, 0], [0.12, 0], [0.24, 0.1], [0.27, 0.16], [0.26, 0.18], [0.22, 0.17], [0.12, 0.1], [0, 0.08]], 0, 0.68, z0 + 0.27, { sz: 0.78 });
@@ -143,6 +149,7 @@ export const KITCHEN = {
     water(k, 'water', t.x, t.y + 0.08, 0.78, t.z - 0.01, 0.006);
   },
   sink_bathroom_vanity(k, it, c) {
+    k.meta.wet = true;
     const w = bodyMat(k, c), z0 = -0.5 + 0.26;
     k.box(w, 0.9, 0.42, 0.5, 0, 0.4, z0, { r: 0.012 });
     k.box(k.m('matte', darken(c, 0.35)), 0.86, 0.012, 0.01, 0, 0.6, z0 + 0.25);
@@ -154,6 +161,7 @@ export const KITCHEN = {
     k.cyl(k.m('brass', '#d9bf86'), 0.012, 0.04, -0.32, 0.98, z0);
   },
   shower_stall(k, it, c) {
+    k.meta.wet = true;
     const tile = k.m('tile', c), tray = k.m('ceramic', '#f6f5f2'), chrome = k.m('chrome', '#e8e8e8');
     k.box(tray, 0.96, 0.08, 0.96, 0, 0, 0, { r: 0.02 });
     k.box(k.m('metal', '#888888'), 0.08, 0.004, 0.08, 0, 0.08, 0, { r: 0 });
@@ -172,6 +180,7 @@ export const KITCHEN = {
     for (let i = 0; i < 10; i++) water(k, 'water', -0.05 + (i % 4) * 0.03, 1.9, 0.08, -0.33 + Math.floor(i / 4) * 0.04, 0.003);
   },
   shower_deluxe(k, it, c) {
+    k.meta.wet = true;
     const slate = k.m('tile_long', '#5d6366'), metal = metalMat(k, c), glass = k.m('glass', '#e6f4f4');
     k.box(k.m('tile', '#8d9396'), 0.98, 0.04, 0.98, 0, 0, 0, { r: 0.004 });
     k.box(slate, 0.98, 2.2, 0.05, 0, 0, -0.475, { r: 0.004 });
@@ -189,6 +198,7 @@ export const KITCHEN = {
     for (let i = 0; i < 16; i++) water(k, 'water', -0.12 + (i % 4) * 0.08, 2.09, 0.04, -0.18 + Math.floor(i / 4) * 0.08, 0.0025);
   },
   bathtub(k, it, c) {
+    k.meta.wet = true;
     const cer = k.m('ceramic', c), inner = k.m('ceramic', '#f7f7f5'), chrome = k.m('chrome', '#e8e8e8'), L = 1.72, W = 0.78, H = 0.56, z0 = -0.5 + W / 2 + 0.02;
     k.box(cer, L, H - 0.04, W, 0, 0, z0, { r: 0.02 });
     // rim (4 sides) and basin
@@ -210,6 +220,7 @@ export const KITCHEN = {
     water(k, 'water', L / 2 - 0.12, H + 0.04, H - 0.14, z0 - W / 2 + 0.18, 0.009);
   },
   bathtub_deluxe(k, it, c) {
+    k.meta.wet = true;
     const outer = k.m('gloss', c), inner = k.m('ceramic', '#f7f7f5'), brass = k.m('brass', '#d9bf86'), z0 = -0.06;
     const sx = 2.05, sz = 1;
     k.lathe(outer, [[0.2, 0.12], [0.3, 0.13], [0.36, 0.25], [0.39, 0.5], [0.42, 0.66], [0.43, 0.68]], 0, 0, z0, { sx, sz });

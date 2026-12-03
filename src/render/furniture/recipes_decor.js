@@ -325,6 +325,7 @@ export const DECOR = {
     for (const [m, prof, f, r] of pieces) { const [x, y, z] = at(f, r); k.lathe(m, prof, x, y, z, { seg: 8 }); }
   },
   treadmill(k, it, c) {
+    k.meta.screen = 'pc';
     const frame = k.m('metal', c), belt = k.m('rubber', '#1b1b1b'), alu = k.m('brushed', '#c8ccd0');
     k.box(frame, 0.78, 0.12, 1.75, 0, 0.02, 0.1, { r: 0.04 });
     k.box(belt, 0.5, 0.02, 1.6, 0, 0.13, 0.12, { r: 0.008, name: 'belt' });

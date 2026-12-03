@@ -125,7 +125,7 @@ function applyOn(obj, on, item) {
     m.userData.onMat ??= Object.assign(m.material.clone(), { emissive: new THREE.Color('#ffd9a8'), emissiveIntensity: 0.55 });
     m.material = on ? m.userData.onMat : m.userData.offMat;
   }
-  const kind = item?.family === 'tv' || item?.family === 'game_console' ? 'tv' : 'pc';
+  const kind = obj.userData.meta?.screen || 'pc';
   for (const m of parts(obj, 'screen')) {
     m.userData.offMat ??= m.material;
     m.material = on ? screenMat(kind) : m.userData.offMat;
@@ -151,8 +151,9 @@ function applyDirty(obj, dirty, item) {
   if (!dirty) return;
   const g = layer(obj, 'dirty'), b = bounds(obj);
   const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
-  if (item?.isSurface || item?.family === 'sink_kitchen') {
-    const y = item.surfaceHeight ?? b.max.y;
+  const top = obj.userData.meta?.surface ?? item?.surfaceHeight;
+  if (top != null) {
+    const y = top;
     const plate = G('plate', () => new THREE.CylinderGeometry(0.11, 0.08, 0.02, 16));
     const scrap = G('scrap', () => new THREE.SphereGeometry(0.035, 8, 5));
     const mug = G('mug', () => new THREE.CylinderGeometry(0.04, 0.035, 0.09, 12));
@@ -175,7 +176,7 @@ function applyBroken(obj, broken, item) {
   if (!broken) return;
   const g = layer(obj, 'broken'), b = bounds(obj);
   const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, top = b.max.y;
-  const plumbing = item?.category === 'plumbing';
+  const plumbing = !!obj.userData.meta?.wet;
   if (plumbing) {
     const pud = new THREE.Mesh(G('puddle', () => new THREE.CircleGeometry(0.5, 24)), puddleMat());
     pud.rotation.x = -Math.PI / 2; pud.position.set(cx + 0.1, 0.004, b.max.z + 0.25); pud.scale.set(1.2, 0.8, 1); g.add(pud);

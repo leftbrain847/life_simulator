@@ -7,6 +7,7 @@ const back = (k) => -k.D / 2 + FURNITURE.wallGap;
 const screenMat = (k) => k.m('screen', '#ffffff', { map: 'screen_off' });
 
 function tvPanel(k, w, h, x, y, z, frame = '#1d1f22', depth = 0.035) {
+  k.meta.screen ??= 'tv';
   k.box(k.m('gloss', frame), w + 0.02, h + 0.02, depth, x, y - 0.01, z, { r: 0.006 });
   k.plane(screenMat(k), w, h, x, y + h / 2, z + depth / 2 + 0.001, { name: 'screen' });
 }
@@ -51,6 +52,7 @@ export const TECH = {
     k.box(k.m('fabric', '#2a2c30'), 1.0, 0.07, 0.09, 0, y - 0.66, z + 0.045, { r: 0.03 });
   },
   computer_desktop(k, it, c) {
+    k.meta.screen = 'pc';
     const plastic = k.m('plastic', c), dark = k.m('plastic', '#1d1f22'), z0 = -0.15;
     k.box(plastic, 0.2, 0.012, 0.16, 0, 0, z0, { r: 0.006 });
     k.box(plastic, 0.04, 0.2, 0.025, 0, 0.01, z0 - 0.02, { r: 0.008 });
@@ -62,6 +64,7 @@ export const TECH = {
     k.box(k.m('emissive', '#7dd8ff'), 0.008, 0.008, 0.004, 0.38, 0.38, z0 + 0.222);
   },
   computer_deluxe(k, it, c) {
+    k.meta.screen = 'pc';
     const dark = k.m('metal', c), z0 = -0.15;
     k.box(dark, 0.26, 0.012, 0.2, 0, 0, z0, { r: 0.008 });
     k.box(dark, 0.05, 0.22, 0.03, 0, 0.01, z0 - 0.04, { r: 0.008 });
@@ -115,6 +118,7 @@ export const TECH = {
     k.box(k.m('emissive', '#ffb34d'), 0.1, 0.02, 0.004, 0.3, 0.45, z0 + 0.215, { name: 'leds', hidden: true });
   },
   game_console(k, it, c) {
+    k.meta.screen = 'tv';
     const body = k.m('plastic', c), acc = k.m('plastic', c === '#f2f2f2' ? '#1d1f22' : '#f2f2f2'), z0 = -0.15;
     k.box(acc, 0.32, 0.06, 0.24, 0, 0, z0, { r: 0.012 });
     k.bentBox(body, 0.34, 0.02, 0.26, -0.02, 0, 0.06, z0, { cols: 12 });

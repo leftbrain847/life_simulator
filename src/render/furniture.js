@@ -73,7 +73,7 @@ export function clearFurnitureCache() {
 const ghostMats = {};
 export function ghostOf(obj, ok = true) {
   const key = ok ? 'ok' : 'bad';
-  const m = ghostMats[key] ||= new THREE.MeshStandardMaterial({ color: ok ? FURNITURE.ghost.ok : FURNITURE.ghost.bad, transparent: true, opacity: FURNITURE.ghost.opacity, depthWrite: false, roughness: 0.6, emissive: ok ? FURNITURE.ghost.ok : FURNITURE.ghost.bad, emissiveIntensity: 0.25 });
+  const m = ghostMats[key] ||= new THREE.MeshStandardMaterial({ color: ok ? FURNITURE.ghost.ok : FURNITURE.ghost.bad, transparent: true, opacity: FURNITURE.ghost.opacity, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6, emissive: ok ? FURNITURE.ghost.ok : FURNITURE.ghost.bad, emissiveIntensity: 0.25 });
   obj.traverse((o) => { if (o.isMesh) { o.userData.realMat ??= o.material; o.material = m; o.castShadow = false; o.renderOrder = 2; } });
   return obj;
 }
