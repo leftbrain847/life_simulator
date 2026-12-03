@@ -1,0 +1,15 @@
+{
+  "engine": "world_builder/engine",
+  "commit": "a5d559c76da1b870f75666a63b5dba6ebad51d3b",
+  "branch": "main",
+  "dirty": false,
+  "copied": "unchanged",
+  "note": "mold.js and eras.js come along only because skills.js and life.js import them",
+  "files": {
+    "engine/eras.js": "cfa2b9b2d7d5fe1943e99b64cc9796eb5f7a2aeac7f454218d79701b501a200c",
+    "engine/life.js": "71ab806a4f81fb7a69207653dadbd76bc5a69d5e810050f8693d5a5b69eabff3",
+    "engine/mold.d.ts": "63bd699ed288b83ce1a8ded7b0db9c1477eef9d6b212344c2661cb45a3309fc0",
+    "engine/mold.js": "d9acb052dc8aab608227c9142348bdce3cab5f3ce85b0639d2e39af86fe84232",
+    "engine/skills.js": "cbd0cb380e0eb7185122d9d9b3f3e50494eccd45d1ec6b7b7d4e69f8f595181f"
+  }
+}
