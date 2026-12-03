@@ -1,9 +1,7 @@
 // Electronics and lighting. Centred frame, front +z, metres. Screens are named 'screen', lit parts 'bulb'.
-import * as THREE from 'three';
 import { bodyMat, metalMat, OAK, WALNUT, BLACK, BRASS, WOODS, darken, lighten } from './common.js';
-import { FURNITURE } from './config.js';
 
-const back = (k) => -k.D / 2 + FURNITURE.wallGap;
+const back = (k) => -k.D / 2 + k.cfg.wallGap;
 const screenMat = (k) => k.m('screen', '#ffffff', { map: 'screen_off' });
 
 function tvPanel(k, w, h, x, y, z, frame = '#1d1f22', depth = 0.035) {
@@ -13,7 +11,7 @@ function tvPanel(k, w, h, x, y, z, frame = '#1d1f22', depth = 0.035) {
 }
 
 function lampLight(k, x, y, z) {
-  const L = k.item.light;
+  const L = k.shape.light;
   k.light({ x, y, z, color: L.color, intensity: L.intensity, distance: L.distance });
 }
 
@@ -170,28 +168,28 @@ export const TECH = {
     const m = metalMat(k, c), marble = k.m('marble', '#ffffff'), x0 = -0.3;
     k.box(marble, 0.28, 0.3, 0.2, x0, 0, 0, { r: 0.012 });
     k.tube(m, [[x0, 0.3, 0], [x0 + 0.05, 1.3, 0], [x0 + 0.35, 1.95, 0], [x0 + 0.8, 1.98, 0], [x0 + 1.1, 1.82, 0]], 0.012);
-    k.lathe(m, [[0.02, 0], [0.04, 0], [0.14, -0.08], [0.2, -0.2], [0.19, -0.2]], x0 + 1.1, 1.82, 0, { side: THREE.DoubleSide, name: 'shade' });
-    k.lathe(k.m('paint', '#f4f3ef', { side: THREE.DoubleSide }), [[0.188, -0.199], [0.13, -0.085], [0.035, -0.005]], x0 + 1.1, 1.82, 0);
+    k.lathe(m, [[0.02, 0], [0.04, 0], [0.14, -0.08], [0.2, -0.2], [0.19, -0.2]], x0 + 1.1, 1.82, 0, { side: k.THREE.DoubleSide, name: 'shade' });
+    k.lathe(k.m('paint', '#f4f3ef', { side: k.THREE.DoubleSide }), [[0.188, -0.199], [0.13, -0.085], [0.035, -0.005]], x0 + 1.1, 1.82, 0);
     k.sphere(k.m('glow', '#fff1dc'), 0.045, x0 + 1.1, 1.66, 0, { name: 'bulb' });
     lampLight(k, x0 + 1.1, 1.6, 0);
   },
   ceiling_light(k, it, c) {
-    const top = FURNITURE.ceilingHeight;
+    const top = k.cfg.ceilingHeight;
     k.cyl(k.m('paint', c), 0.22, 0.03, 0, top - 0.03, 0);
     k.lathe(k.m('glow', '#fff4e3'), [[0.2, 0], [0.19, -0.05], [0.12, -0.09], [0, -0.1]], 0, top - 0.03, 0, { name: 'bulb', cast: false });
     lampLight(k, 0, top - 0.25, 0);
   },
   ceiling_pendant(k, it, c) {
-    const top = FURNITURE.ceilingHeight, m = k.m('paint', c);
+    const top = k.cfg.ceilingHeight, m = k.m('paint', c);
     k.cyl(m, 0.05, 0.02, 0, top - 0.02, 0);
     k.cyl(k.m('rubber', '#1a1a1a'), 0.003, 0.62, 0, top - 0.64, 0, { seg: 5 });
-    k.lathe(k.m('paint', c, { side: THREE.DoubleSide }), [[0.03, 0], [0.04, -0.02], [0.08, -0.06], [0.16, -0.16], [0.2, -0.24], [0.205, -0.25]], 0, top - 0.62, 0, { name: 'shade' });
+    k.lathe(k.m('paint', c, { side: k.THREE.DoubleSide }), [[0.03, 0], [0.04, -0.02], [0.08, -0.06], [0.16, -0.16], [0.2, -0.24], [0.205, -0.25]], 0, top - 0.62, 0, { name: 'shade' });
     k.lathe(k.m('brass', BRASS), [[0.205, -0.25], [0.2, -0.25]], 0, top - 0.62, 0);
     k.sphere(k.m('glow', '#fff1dc'), 0.05, 0, top - 0.8, 0, { name: 'bulb' });
     lampLight(k, 0, top - 0.95, 0);
   },
   chandelier(k, it, c) {
-    const top = FURNITURE.ceilingHeight, m = metalMat(k, c);
+    const top = k.cfg.ceilingHeight, m = metalMat(k, c);
     k.cyl(m, 0.06, 0.02, 0, top - 0.02, 0);
     k.cyl(m, 0.008, 0.45, 0, top - 0.47, 0);
     k.sphere(m, 0.04, 0, top - 0.5, 0);

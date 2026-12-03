@@ -1,5 +1,4 @@
 // Tables, desks, counters, storage and beds. Centred frame, front +z, metres.
-import * as THREE from 'three';
 import { bodyMat, metalMat, cabinet, pillow, OAK, WALNUT, BLACK, BRASS, WHITE, darken, lighten, WOODS } from './common.js';
 
 function drawerFront(k, face, handle, w, h, x, y, z, knob = false) {

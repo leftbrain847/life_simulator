@@ -1,10 +1,17 @@
-// Visible states of furniture (lamp on, screen on, dirty, broken, fire, water running, bed unmade) and their animation.
-//   furnitureState(obj, { on, dirty, broken, fire, water, unmade, cooking })   // merges; false/undefined clears
-//   animateFurniture(timeSeconds, camera)                                      // once per frame
-// Lamps carry a real PointLight only while on, and only the nearest few (setLightBudget) shine; the rest just glow.
+/**
+ * Visible states of furniture built by buildFurniture (src/furniture.js) and their animation:
+ *   furnitureState(obj, { on, dirty, broken, fire, water, unmade, cooking })   merges; false clears
+ *   animateFurniture(timeSeconds, camera)                                      once per frame
+ * The states work on what a recipe names: parts 'bulb' and 'shade' glow when on, 'screen' plays an animated canvas
+ * (recipe meta.screen: 'tv' | 'pc'), 'leds' and 'burners' show when on, 'water' shows with water, 'duvet' /
+ * 'pillows' swap with their '_unmade' twins, 'fish' swim and 'second' ticks round. Dirty greys the materials and
+ * stacks dishes on a surface (meta.surface), broken sparks and smokes (or leaks when meta.wet), fire burns.
+ * Lamps carry a real PointLight only while on, and only the nearest few (setLightBudget) shine; the rest just glow.
+ * Deterministic: animation depends only on t.
+ */
 import * as THREE from 'three';
-import { FURNITURE } from './config.js';
-import { grimeOf } from '../props_materials.js';
+import { FURNITURE } from './furniture_parts.js';
+import { grimeOf } from './furniture_materials.js';
 
 const HAS_DOM = typeof document !== 'undefined';
 const live = new Set(); // objects with an active state or ambient animation
@@ -113,7 +120,7 @@ function swapMaterials(obj, fn) {
 }
 
 // ---------- the states ----------
-function applyOn(obj, on, item) {
+function applyOn(obj, on) {
   const lamp = obj.userData.lamp;
   for (const m of parts(obj, 'bulb')) {
     m.userData.onMat ??= m.material;
@@ -145,13 +152,13 @@ function applyOn(obj, on, item) {
   }
 }
 
-function applyDirty(obj, dirty, item) {
+function applyDirty(obj, dirty) {
   swapMaterials(obj, (m) => (dirty && !m.transparent && !m.emissiveIntensity && m.isMeshStandardMaterial ? grimeOf(m) : null));
   dropLayer(obj, 'dirty');
   if (!dirty) return;
   const g = layer(obj, 'dirty'), b = bounds(obj);
   const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
-  const top = obj.userData.meta?.surface ?? item?.surfaceHeight;
+  const top = obj.userData.meta?.surface;
   if (top != null) {
     const y = top;
     const plate = G('plate', () => new THREE.CylinderGeometry(0.11, 0.08, 0.02, 16));
@@ -171,7 +178,7 @@ function applyDirty(obj, dirty, item) {
   g.userData.tick = (t) => { for (const s of g.children) if (s.userData.phase != null) { const k = ((t * 0.5 + s.userData.phase) % 1); s.position.y = b.max.y + 0.05 + k * 0.25; s.material.opacity = 0.6; s.scale.setScalar(0.6 + k * 0.6); s.visible = k < 0.9; } };
 }
 
-function applyBroken(obj, broken, item) {
+function applyBroken(obj, broken) {
   dropLayer(obj, 'broken');
   if (!broken) return;
   const g = layer(obj, 'broken'), b = bounds(obj);
@@ -216,11 +223,12 @@ function applyFire(obj, fire) {
     add(x, b.max.y > 1.2 ? b.max.y - 0.06 : b.max.y * (j % 2 ? 0.55 : 0.75), z, 1.1 + ((i + j) % 3) * 0.25, (i * 7 + j * 3) * 0.37);
   }
   for (let i = 0; i < nx; i++) add(b.min.x + (i + 0.5) * (b.max.x - b.min.x) / nx, Math.min(0.35, b.max.y * 0.3), b.max.z + 0.02, 1.2, i * 1.7);
-  const light = new THREE.PointLight('#ff8a3d', 6, 5, 2); light.position.set((b.min.x + b.max.x) / 2, b.max.y + 0.3, (b.min.z + b.max.z) / 2); light.userData.fire = true; g.add(light);
+  const light = new THREE.PointLight('#ff8a3d', FURNITURE.lights.fire, 5, 2); light.position.set((b.min.x + b.max.x) / 2, b.max.y + 0.3, (b.min.z + b.max.z) / 2); light.userData.fire = true; g.add(light);
   g.userData.tick = (t) => {
     const s = FURNITURE.anim.flameSpeed;
     for (const f of flames) { const p = f.userData.phase, base = f.userData.base; f.scale.set(base * (0.9 + Math.sin(t * s + p) * 0.12), base * (1 + Math.sin(t * s * 1.3 + p * 2) * 0.3 + Math.sin(t * 23 + p) * 0.08), base * (0.9 + Math.cos(t * s + p) * 0.12)); f.rotation.z = Math.sin(t * 3 + p) * 0.12; }
-    light.intensity = 6 * (1 - FURNITURE.lights.flicker + Math.random() * FURNITURE.lights.flicker * 2);
+    const n = Math.sin(t * 31.7) * Math.sin(t * 17.3 + 1.3) * 0.5 + 0.5; // 0..1, irregular
+    light.intensity = FURNITURE.lights.fire * (1 - FURNITURE.lights.flicker + n * FURNITURE.lights.flicker * 2);
   };
 }
 
@@ -239,15 +247,15 @@ function applyUnmade(obj, unmade) {
 
 /**
  * Show a state on a built furniture object. state: { on, dirty, broken, fire, water, unmade, cooking }; keys you leave
- * out keep their current value. item: the catalog item (optional; looked up from obj.userData.itemId by the caller).
+ * out keep their current value. Returns the merged state.
  */
-export function furnitureState(obj, state = {}, item = null) {
+export function furnitureState(obj, state = {}) {
   const cur = obj.userData.state ||= {};
   const next = { ...cur, ...state };
   if (next.cooking) next.on = true;
-  if ('on' in state || 'cooking' in state) applyOn(obj, !!next.on, item);
-  if ('dirty' in state && !!state.dirty !== !!cur.dirtyApplied) { applyDirty(obj, !!next.dirty, item); next.dirtyApplied = !!next.dirty; }
-  if ('broken' in state) applyBroken(obj, !!next.broken, item);
+  if ('on' in state || 'cooking' in state) applyOn(obj, !!next.on);
+  if ('dirty' in state && !!state.dirty !== !!cur.dirtyApplied) { applyDirty(obj, !!next.dirty); next.dirtyApplied = !!next.dirty; }
+  if ('broken' in state) applyBroken(obj, !!next.broken);
   if ('fire' in state) applyFire(obj, !!next.fire);
   if ('water' in state) applyWater(obj, !!next.water);
   if ('unmade' in state) applyUnmade(obj, !!next.unmade);
@@ -259,11 +267,9 @@ export function furnitureState(obj, state = {}, item = null) {
 
 /** Register ambient animation (aquarium fish, clock hand) for a freshly built object. */
 export function registerAmbient(obj) {
-  const fish = parts(obj, 'fish'), hand = parts(obj, 'second'), platter = parts(obj, 'platter');
-  if (!fish.length && !hand.length) return;
+  if (!parts(obj, 'fish').length && !parts(obj, 'second').length) return;
   obj.userData.ambient = true;
   live.add(obj);
-  void platter;
 }
 
 const _p = new THREE.Vector3();

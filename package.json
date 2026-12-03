@@ -9,9 +9,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test \"tests/**/*.test.mjs\"",
-    "vendor:engine": "node ../3D_engine/scripts/vendor.mjs . vendor/3d_engine --kits=1924"
+    "vendor:engine": "node ../3D_engine/scripts/vendor.mjs . vendor/3d_engine --kits=1924,modern"
   },
-  "3d_engine": { "kits": ["1924"] },
+  "3d_engine": { "kits": ["1924", "modern"] },
   "dependencies": {
     "three": "0.160.0"
   },

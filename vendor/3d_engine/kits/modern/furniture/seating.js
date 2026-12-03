@@ -1,5 +1,4 @@
 // Seating: chairs, sofas, stools, benches. Centred frame, front +z, metres.
-import * as THREE from 'three';
 import { bodyMat, metalMat, OAK, WALNUT, BLACK, BRASS, darken, lighten } from './common.js';
 
 function dinerBack(k, w, posts = true) {
