@@ -1,10 +1,10 @@
 // Placement rules for buyable objects: canPlace(lot, objects, item, x, z, rot, level) -> { ok, reason }.
-import { LOT } from './config.js';
+import { LOT } from './lot_config.js';
 import {
   EPS, itemOf, footprintRect, rotDims, unitMap, unitsOf, edgeOf, listObjects, rectsOverlap, layerOf, isSurface,
   tileKey, openingSpan, openingSpec, wallDir,
-} from './geom.js';
-import { stairsTiles } from './model.js';
+} from './lot_geom.js';
+import { stairsTiles } from './lot_model.js';
 
 const no = (reason) => ({ ok: false, reason });
 const YES = { ok: true, reason: '' };

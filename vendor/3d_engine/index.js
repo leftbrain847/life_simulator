@@ -29,3 +29,6 @@ export * from './faces.js';
 export * from './face_render.js';
 export * from './portrait.js';
 export * from './furniture.js';
+export * from './lot.js';
+export * from './lot_view.js';
+export * from './lot_materials.js';

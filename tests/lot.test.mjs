@@ -345,12 +345,13 @@ test('lot: useCatalog swaps the catalog; missing ids fall back to the stub', () 
   assert.deepEqual(L.itemOf('fridge_basic').footprint, [1, 1]);
 });
 
-test('lot engine: core is game-agnostic (no prices until configured)', async () => {
-  const core = await import('../src/lot/config.js');
-  // the game has configured the shared LOT; the engine defaults themselves carry no money
-  const src = (await import('node:fs')).readFileSync(new URL('../src/lot/config.js', import.meta.url), 'utf8');
-  assert.match(src, /wallPerMetre: 0/);
-  assert.doesNotMatch(src, /paint_|siding_|oak_planks|\$/);
-  assert.equal(typeof core.configureLot, 'function');
-  assert.ok(L.LOT.costs.wallPerMetre > 0); // configured by src/lot/index.js
+test('lot: the engine is the vendored 3D engine, configured by the game (no engine copies in src/lot)', async () => {
+  const fs = await import('node:fs');
+  const files = fs.readdirSync(new URL('../src/lot/', import.meta.url)).sort();
+  assert.deepEqual(files, ['_catalog_stub.js', 'game_config.js', 'index.js', 'starters.js']);
+  const engine = await import('../vendor/3d_engine/lot.js');
+  assert.equal(engine.LOT, L.LOT, 'one shared LOT');
+  assert.ok(L.LOT.costs.wallPerMetre > 0 && L.LOT.materials.wall.includes('brick_red')); // configured by src/lot/index.js
+  const src = fs.readFileSync(new URL('../vendor/3d_engine/lot_config.js', import.meta.url), 'utf8');
+  assert.match(src, /wallPerMetre: 0/); // the engine's own defaults carry no money
 });

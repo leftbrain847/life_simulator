@@ -2,13 +2,10 @@
 // wall, opening, floor and object is checked by the real rules (a bad layout throws at load, and tests/lot_starters
 // checks that every object can be reached from the street).
 import { EMPTY_LOTS } from './game_config.js';
-import { LotError, projectOnWall, tileKey } from './geom.js';
 import {
-  emptyLot, addWall, addRoomWalls, addOpening, fillFloor, paintWalls, addStairs, setRoof, addFence, addLandscape,
-} from './model.js';
-import { roomAt, roomWallSides } from './rooms.js';
-import { canPlace } from './place.js';
-import { lotValue } from './value.js';
+  LotError, projectOnWall, tileKey, emptyLot, addWall, addRoomWalls, addOpening, fillFloor, paintWalls, addStairs, setRoof,
+  addFence, addLandscape, roomAt, roomWallSides, canPlace, lotValue,
+} from '../../vendor/3d_engine/lot.js';
 
 /** A tiny layout language over the pure edit functions. */
 function draft({ id, name, w, d }) {
