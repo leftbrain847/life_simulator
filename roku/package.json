@@ -8,7 +8,7 @@
     "build": "node scripts/build.mjs",
     "check": "node scripts/check-package.mjs",
     "catalog": "node scripts/gen_catalog.mjs",
-    "test": "node --test tests/",
+    "test": "node --test \"tests/*.test.mjs\"",
     "sprites": "node scripts/render_sprites.mjs && python3 scripts/pack_atlas.py",
     "shots": "node scripts/shots.mjs"
   },

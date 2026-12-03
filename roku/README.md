@@ -27,7 +27,7 @@ Without a Roku, the brs-cli simulator runs the scripted session headless:
 ## Test
 
 ```sh
-cd roku && npm test       # ~3 min
+cd roku && npm test       # about 1-2 min
 ```
 
 - bsc compile of every `.brs` (no errors).

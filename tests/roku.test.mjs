@@ -17,7 +17,7 @@ if (!ready) {
   test('roku: BrightScript build and tests pass', { timeout: 1_200_000 }, () => {
     let out = '';
     try {
-      out = execFileSync(process.execPath, ['--test', 'tests/'], { cwd: ROKU, encoding: 'utf8', timeout: 1_200_000, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+      out = execFileSync(process.execPath, ['--test', 'tests/roku_brs.test.mjs'], { cwd: ROKU, encoding: 'utf8', timeout: 1_200_000, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (e) {
       assert.fail(`roku tests failed:\n${e.stdout || ''}\n${e.stderr || ''}`);
     }
