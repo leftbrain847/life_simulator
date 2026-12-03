@@ -129,21 +129,21 @@ sub DailyEvents(w as Object, prevMin as Float)
         w.nextBillT = w.nextBillT + cfg.bills.everyDays * 1440
     end if
     m = MinuteOfDay(w)
-    day = Day(w)
+    today = Day(w)
     for each n in w.neighbors
         if n.job <> invalid and cfg.job.days[Weekday(w)] then
             lv = JobLevel(w, n)
             pick = lv.start - cfg.job.carpoolLead
             leave = lv.start - cfg.job.leaveBy
-            if n.away = invalid and n.workedDay <> day and m >= pick and m < leave then
+            if n.away = invalid and n.workedDay <> today and m >= pick and m < leave then
                 if n.action = invalid or n.action.act <> "go_to_work" then
                     if n.action <> invalid and n.action.user then n.queue.Unshift(n.action)
                     StopAction(w, n)
                     n.action = { act: "go_to_work", user: true, phase: "new", obj: "", minutes: 0 }
                     Notify(w, "The carpool is here for " + n.first + ".", "job")
                 end if
-            else if n.away = invalid and n.workedDay <> day and m >= leave and m < lv.end then
-                n.workedDay = day
+            else if n.away = invalid and n.workedDay <> today and m >= leave and m < lv.end then
+                n.workedDay = today
                 n.job.perf = n.job.perf - cfg.job.missPenalty
                 if n.action <> invalid and n.action.act = "go_to_work" then StopAction(w, n)
                 Notify(w, n.first + " missed the carpool.", "warn")
@@ -1015,6 +1015,14 @@ sub Autonomy(w as Object, n as Object)
                         end if
                     end for
                 end if
+                if IsOn(d, "sleep") then
+                    m = MinuteOfDay(w)
+                    if m >= ac.nightFrom or m < ac.nightTo then
+                        score = score * ac.sleepNight
+                    else
+                        score = score * ac.sleepDay
+                    end if
+                end if
                 if score > 0 then
                     dist = Abs(o.x + 0.5 - n.x) + Abs(o.z + 0.5 - n.z)
                     score = score / (1 + dist * ac.distPenalty)
@@ -1090,8 +1098,8 @@ end sub
 function Urgency(w as Object, v as Float) as Float
     ac = w.cfg.autonomy
     x = (100 - v) / 100.0
-    if x < 0 then x = 0
-    return 1 + (x ^ ac.curve) * ac.urgencyMult
+    if x <= 0 then return 0
+    return (x ^ ac.curve) * ac.urgencyMult
 end function
 
 ' Highest score first (insertion sort; lists are short).
@@ -1161,4 +1169,31 @@ function IsOn(aa as Object, key as String) as Boolean
     if v = invalid then return false
     if type(v) <> "Boolean" and type(v) <> "roBoolean" then return false
     return v
+end function
+
+' Where the carpool car is right now ({ x, z, rot } in lot coordinates, rot 0 = heading east), or invalid.
+' It is worked out from the clock, so it needs no state: it drives in before the shift, waits at the curb, drives
+' off, and does the same to bring the neighbor home.
+function CarPos(w as Object) as Dynamic
+    cfg = w.cfg
+    if not cfg.job.days[Weekday(w)] then return invalid
+    m = MinuteOfDay(w)
+    drive = cfg.car.driveMinutes
+    far = cfg.car.distance
+    cx = w.lot.curb.x + 0.5
+    cz = w.lot.d - 1.0
+    for each n in w.neighbors
+        if n.job <> invalid then
+            lv = JobLevel(w, n)
+            windows = [[lv.start - cfg.job.carpoolLead, lv.start - cfg.job.leaveBy], [lv.end, lv.end + cfg.car.dropMinutes]]
+            for each win in windows
+                a = win[0]
+                b = win[1]
+                if m >= a - drive and m < a then return { x: cx - (a - m) / drive * far, z: cz, rot: 0 }
+                if m >= a and m < b then return { x: cx, z: cz, rot: 0 }
+                if m >= b and m < b + drive then return { x: cx + (m - b) / drive * far, z: cz, rot: 0 }
+            end for
+        end if
+    end for
+    return invalid
 end function

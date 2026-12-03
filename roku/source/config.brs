@@ -35,7 +35,7 @@ function GameConfig() as Object
             ids: ["hunger", "energy", "bladder", "hygiene", "fun", "social", "comfort", "room"]
             labels: { hunger: "Hunger", energy: "Energy", bladder: "Bladder", hygiene: "Hygiene", fun: "Fun", social: "Social", comfort: "Comfort", room: "Room" }
             ' points lost per game hour
-            decay: { hunger: 5.5, energy: 4.2, bladder: 8.5, hygiene: 3.2, fun: 5.0, social: 3.6, comfort: 5.5, room: 0 }
+            decay: { hunger: 6.5, energy: 4.4, bladder: 9.5, hygiene: 4.0, fun: 6.5, social: 5.0, comfort: 6.0, room: 0 }
             sleepMult: { hunger: 0.45, energy: 0, bladder: 0.45, hygiene: 0.5, fun: 0, social: 0.3, comfort: 0, room: 0 }
             awayMult: 0.55      ' decay while at work
             start: 72           ' a new household's needs
@@ -70,16 +70,20 @@ function GameConfig() as Object
         autonomy: {
             enabled: true       ' default; the options menu toggles it
             idleMinutes: 3      ' an idle neighbor waits this long before free will picks something
-            curve: 2.2          ' urgency = ((100 - need) / 100) ^ curve
-            urgencyMult: 4      ' ...times this, plus 1
+            curve: 1.6          ' urgency = ((100 - need) / 100) ^ curve * urgencyMult: a full need asks for nothing
+            urgencyMult: 10
             distPenalty: 0.05   ' score / (1 + tiles * this)
             topN: 3             ' choose among the best few, weighted by score
-            minScore: 6         ' below this, wander or stand around
-            socialBelow: 65     ' free will looks for company when social is under this
-            socialAd: 45        ' what a chat advertises to free will
+            minScore: 9         ' below this, wander or stand around
+            socialBelow: 72     ' free will looks for company when social is under this
+            socialAd: 60        ' what a chat advertises to free will
             fireAd: 400         ' how loudly a fire calls for help
             repairAd: 18
             wanderMinutes: 4
+            nightFrom: 1290     ' 9:30 pm: sleep is what free will wants at night...
+            nightTo: 420        ' ...until 7:00 am
+            sleepNight: 1.8     ' sleep score multiplier at night
+            sleepDay: 0.35      ' ...and by day (naps are fine, bedtime is not)
         }
 
         faint: { minutes: 120, energyGain: 0.25 }   ' passing out on zero energy
@@ -103,7 +107,7 @@ function GameConfig() as Object
             sit: { label: "Sit", at: "seat", minutes: 40, anim: "sit", gains: { comfort: 1.6 }, until: "comfort" }
             watch_tv: { label: "Watch TV", at: "view", minutes: 75, anim: "sit", gains: { fun: 1.3, comfort: 0.5 }, until: "fun", screen: true }
             play_games: { label: "Play Games", at: "seat", minutes: 60, anim: "type", gains: { fun: 1.6 }, until: "fun" }
-            browse_web: { label: "Browse the Web", at: "seat", minutes: 45, anim: "type", gains: { fun: 0.8, social: 0.7 } }
+            browse_web: { label: "Browse the Web", at: "seat", minutes: 45, anim: "type", gains: { fun: 0.8, social: 0.25 } }
             find_job: { label: "Look for a Job", at: "seat", minutes: 30, anim: "type", gains: { fun: 0.1 }, job: true, noAuto: true }
             read_book: { label: "Read a Book", at: "front", minutes: 50, anim: "read", gains: { fun: 1.0, comfort: 0.2 } }
             listen_music: { label: "Listen to Music", at: "front", minutes: 40, anim: "idle", gains: { fun: 1.0 } }
@@ -158,6 +162,7 @@ function GameConfig() as Object
             }
         }
 
+        car: { driveMinutes: 6, distance: 16, dropMinutes: 3 }   ' the carpool: minutes to drive in or out, tiles it drives
         bills: { everyDays: 3, atMinute: 540, base: 60, rate: 0.03, lateText: "Not enough money for the bills!" }
 
         buy: {
