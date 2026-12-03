@@ -103,7 +103,9 @@ export const LIVE = {
     toastSeconds: 4.5,
     logMax: 80,
     pieRadius: { phone: 112, desktop: 124 },
-    piePage: 8,
+    piePage: 6, // choices per page before the More item
+    sidePanelInset: 0.45, // a left panel taller than this share of the screen shifts the camera's frame right
+    pieKeepDisabled: 2, // greyed-out choices kept (with their reason) when others are possible
     pieItemWidth: { phone: 150, desktop: 170 }, // px; labels wrap to two lines inside it
     needColors: ['#e5484d', '#f08c3a', '#f4c542', '#9ccf4f', '#3fbf74'], // 0 .. 100
     portraitColors: ['#ffb38a', '#9fd3c7', '#c3b1e1', '#ffd57e', '#a7c7e7', '#f4a6b8'],

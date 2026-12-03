@@ -17,7 +17,7 @@ import { keyStep } from './render/camera.js';
 import { showTitle, pickSlot } from './ui/title.js';
 import { showHood } from './ui/hood.js';
 import { createHud } from './ui/hud.js';
-import { openPie } from './ui/pie.js';
+import { openPie, pieChoices } from './ui/pie.js';
 import { openOptions, DEFAULT_SETTINGS } from './ui/options.js';
 import { el, esc } from './ui/dom.js';
 import { icon } from './ui/icons.js';
@@ -228,7 +228,9 @@ function onWorldTap(hit, e) {
   let items = [];
   try { items = M.sim.interactionsFor(w, sel, target) || []; } catch (err) { console.warn('interactionsFor', err); }
   if (hit.kind === 'neighbor' && hh.members.includes(hit.id)) items = [{ id: '__select', label: `Switch to ${w.neighbors[hit.id].first}`, icon: 'live' }, ...items];
-  if (!items.length) return;
+  // a wall of greyed-out choices that share one reason becomes a single note; the rest page behind More
+  const shown = pieChoices(items);
+  if (!shown.items.length && !shown.note) return;
   let title = '', hub = '';
   if (hit.kind === 'neighbor') { const o = w.neighbors[hit.id]; title = `${o.first} ${o.last || ''}`; hub = portraitSvg(o, 56); }
   else if (hit.kind === 'object') { const o = w.objects[hit.id]; const it = M.catalogById[o?.item]; title = it?.name || pretty(o?.item); hub = icon('star'); }
@@ -236,8 +238,12 @@ function onWorldTap(hit, e) {
   sound.click('open');
   G.pie?.close();
   G.pie = openPie(stage, {
-    x: e.clientX, y: e.clientY, title, hubHtml: hub, items,
-    onPick: (id) => { G.pie = null; if (id === '__select') { select(hit.id); return; } M.sim.enqueue(w, sel, id, target); sound.click('pick'); coach('ordered'); if (target.kind === 'neighbor') coach('social'); G.hud.refresh(); },
+    x: e.clientX, y: e.clientY, title, hubHtml: hub, items: shown.items, note: shown.note,
+    onPick: (id) => {
+      G.pie = null; if (id === '__select') { select(hit.id); return; }
+      const r = M.sim.enqueue(w, sel, id, target);
+      if (r && r.ok === false) { flash(r.reason || 'That can not be done right now.'); return; }
+      sound.click('pick'); coach('ordered'); if (target.kind === 'neighbor') coach('social'); G.hud.refresh(); },
     onClose: () => { G.pie = null; },
   });
 }

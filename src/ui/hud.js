@@ -58,7 +58,8 @@ export function createHud(host, ctx) {
   function measureInsets() {
     const r = sheet.getBoundingClientRect(); if (!r.width || getComputedStyle(sheet).display === 'none') return { left: 0, bottom: 0 };
     if (r.width > innerWidth * 0.9) return { left: 0, bottom: Math.min(r.height, innerHeight * 0.5) }; // phone bottom sheet
-    return { left: r.right < innerWidth * 0.5 && r.height > innerHeight * 0.6 ? r.right : 0, bottom: 0 };
+    // a side panel docked on the left (landscape phones, or tall on desktop): frame the lot in the space beside it
+    return { left: r.left < 40 && r.right < innerWidth * 0.5 && r.height > innerHeight * LIVE.ui.sidePanelInset ? r.right : 0, bottom: 0 };
   }
   let tab = 'needs', lastFunds = null, lastSel = null, needsBuilt = null, queueSig = '', famSig = '', logEl = null, acc = 1;
 
