@@ -36,10 +36,13 @@ export function stepTrack(tr, n, dt) {
   return tr;
 }
 
+/** Moving: drawn faster than a stand, unless the sim says they are doing their action (they have arrived). */
+export function isMoving(n, tr) { return tr.speed > TRACK.moving && n.action?.phase !== 'do'; }
+
 /** The anim to draw: the sim's word, except that moving is always a walk or run, and standing never walks. */
 export function animOf(n, tr) {
   const a = n.action?.anim;
-  const moving = tr.speed > TRACK.moving;
+  const moving = isMoving(n, tr);
   if (moving) return a === 'run' || tr.speed > TRACK.runSpeed ? 'run' : 'walk';
   if (!a || a === 'walk' || a === 'run') return 'idle';
   return a;
