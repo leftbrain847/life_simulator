@@ -1,4 +1,4 @@
-// Aspirations, wants and rewards. Pure data; src/sim/wants.js evaluates the goal and deed shapes:
+// Aspirations, wants and rewards. Pure data; world_builder's engine/household/wants.js evaluates the goal and deed shapes:
 // Goals (checked against the current state):
 //   { type: 'skill', skill, level } · { type: 'skills', level, count } (count skills at level+)
 //   { type: 'funds', amount } · { type: 'friends', count } · { type: 'rel', label } (has any relationship with label)
@@ -145,11 +145,11 @@ export const WANTS = {
   get_partner: { text: 'Fall in love', deed: { type: 'rel', label: 'partner' }, points: 500, romantic: true },
   earn_500: { text: 'Earn $500', deed: { type: 'earn', amount: 500 }, points: 200, ages: ['teen', 'adult', 'elder'] },
   get_promoted: { text: 'Get a promotion', deed: { type: 'promotion' }, points: 400, needsCareer: true },
-  skill_cooking: { text: 'Reach Cooking {level}', deed: { type: 'skill_up', skill: 'cooking' }, points: 250 },
-  skill_logic: { text: 'Reach Logic {level}', deed: { type: 'skill_up', skill: 'logic' }, points: 250 },
-  skill_charisma: { text: 'Reach Charisma {level}', deed: { type: 'skill_up', skill: 'charisma' }, points: 250 },
-  skill_creativity: { text: 'Reach Creativity {level}', deed: { type: 'skill_up', skill: 'creativity' }, points: 250 },
-  skill_body: { text: 'Reach Body {level}', deed: { type: 'skill_up', skill: 'body' }, points: 250 },
+  skill_cooking: { skill: 'cooking', text: 'Reach Cooking {level}', deed: { type: 'skill_up', skill: 'cooking' }, points: 250 },
+  skill_logic: { skill: 'logic', text: 'Reach Logic {level}', deed: { type: 'skill_up', skill: 'logic' }, points: 250 },
+  skill_charisma: { skill: 'charisma', text: 'Reach Charisma {level}', deed: { type: 'skill_up', skill: 'charisma' }, points: 250 },
+  skill_creativity: { skill: 'creativity', text: 'Reach Creativity {level}', deed: { type: 'skill_up', skill: 'creativity' }, points: 250 },
+  skill_body: { skill: 'body', text: 'Reach Body {level}', deed: { type: 'skill_up', skill: 'body' }, points: 250 },
   skill_any: { text: 'Learn a new skill level', deed: { type: 'skill_up' }, points: 200 },
 };
 

@@ -51,7 +51,7 @@
 <script type="module">
 import * as sim from '/src/sim/index.js';
 import { fixtureWorld } from '/src/sim/fixtures.js';
-import { footprintOf } from '/src/sim/grid.js';
+import { footprintOf } from '/vendor/world_builder/engine/household/grid.js';
 
 const params = new URLSearchParams(location.search);
 let home = params.get('home') || 'good';

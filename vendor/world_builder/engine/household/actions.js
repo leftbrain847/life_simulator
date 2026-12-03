@@ -1,7 +1,7 @@
 // The action runner: orders in a queue become actions made of stages; each stage walks to a spot, then does.
 // nb.action = { uid, id, base, arg, target, by, label, stages, stage, phase: 'walk'|'do', anim, elapsed, data, ... }
 // nb.queue  = pending orders [{ uid, id, base, arg, target, by, label }]
-import { moodText, status } from './text.js';
+import { moodText, status, reasonText } from './text.js';
 import { SIM } from './config.js';
 import { dist, clamp } from './util.js';
 import { itemOf, emit, fullName, traitsOf, presentOn } from './world.js';
@@ -37,18 +37,18 @@ export function makeCtx(world, nb, order) {
 // why nb can not do this (null = can)
 export function availability(def, ctx) {
   const { nb } = ctx;
-  if (!def) return 'Unknown action';
-  if (def.ages && !def.ages.includes(nb.age)) return nb.age === 'child' || nb.age === 'baby' ? 'Too young' : 'Not for this age';
+  if (!def) return 'unknown_action';
+  if (def.ages && !def.ages.includes(nb.age)) return nb.age === 'child' || nb.age === 'baby' ? 'too_young' : 'wrong_age';
   if (ctx.target.kind === 'object') {
-    if (!ctx.obj || !ctx.item) return 'Gone';
-    if (ctx.obj.lot !== nb.at) return 'Not here';
+    if (!ctx.obj || !ctx.item) return 'gone';
+    if (ctx.obj.lot !== nb.at) return 'not_here';
     const listed = (ctx.item.interactions || []).includes(def.id);
-    if (!listed && !(def.implicit && def.applies?.(ctx.obj, ctx.world))) return 'Not available';
+    if (!listed && !(def.implicit && def.applies?.(ctx.obj, ctx.world))) return 'not_available';
   }
   if (ctx.target.kind === 'neighbor') {
-    if (!ctx.other || ctx.other.deceased) return 'Gone';
-    if (ctx.other.at !== nb.at || ctx.other.away) return 'Not here';
-    if (def.applies && !def.applies(ctx.other)) return 'Not available';
+    if (!ctx.other || ctx.other.deceased) return 'gone';
+    if (ctx.other.at !== nb.at || ctx.other.away) return 'not_here';
+    if (def.applies && !def.applies(ctx.other)) return 'not_available';
   }
   return def.check ? def.check(ctx) : null;
 }
@@ -61,7 +61,7 @@ export function makeOrder(world, nb, id, target, by = 'player', extra = {}) {
   return order;
 }
 
-// put an order at the front of the queue (used to chain cook -> grab plate -> eat)
+// put an order at the front of the queue (a game chains steps this way, e.g. make something, then use it)
 export function chainOrder(world, nb, id, target, by = 'auto') {
   nb.queue.unshift(makeOrder(world, nb, id, target, by));
 }
@@ -69,12 +69,12 @@ export function chainOrder(world, nb, id, target, by = 'auto') {
 // player order. Returns { ok, reason }
 export function enqueue(world, nid, id, target, { front = false, by = 'player' } = {}) {
   const nb = world.neighbors[nid];
-  if (!nb || nb.deceased) return { ok: false, reason: 'Unknown neighbor' };
-  if (nb.age === 'baby') return { ok: false, reason: 'Babies can not do that' };
-  if (nb.queue.length >= QUEUE_MAX) return { ok: false, reason: 'Queue is full' };
+  if (!nb || nb.deceased) return { ok: false, reason: 'unknown_neighbor' };
+  if (nb.age === 'baby') return { ok: false, reason: 'baby' };
+  if (nb.queue.length >= QUEUE_MAX) return { ok: false, reason: 'queue_full' };
   const order = makeOrder(world, nb, id, target, by);
   const def = INTERACTIONS[order.base];
-  if (!def || def.hidden) return { ok: false, reason: 'Unknown action' };
+  if (!def || def.hidden) return { ok: false, reason: 'unknown_action' };
   const reason = availability(def, makeCtx(world, nb, order));
   if (reason) return { ok: false, reason };
   if (front) nb.queue.unshift(order); else nb.queue.push(order);
@@ -144,12 +144,12 @@ export function beginOrder(world, nb, order) {
   if (def?.resolveArg && !ctx.arg) { ctx.arg = def.resolveArg(ctx); order.arg = ctx.arg; }
   let reason = availability(def, ctx);
   if (!reason && order.by === 'player' && !def.noRefuse && !def.urgent && (def.category === 'chore' || def.category === 'skill') && nb.mood < SIM.mood.refuseBelow) {
-    reason = 'Too unhappy right now';
+    reason = 'too_unhappy';
   }
   if (reason) return fail(world, nb, order, reason);
   let stages = def.plan ? def.plan(ctx) : [{ obj: ctx.obj?.id, dur: 10, anim: def.anim }];
   if (typeof stages === 'string') return fail(world, nb, order, stages);
-  if (!stages || !stages.length) return fail(world, nb, order, 'Can not do that now');
+  if (!stages || !stages.length) return fail(world, nb, order, 'cannot_now');
   stages = stages.map((s) => ({ ...s }));
   const mainIdx = stages.findIndex((s) => s.main);
   const act = {
@@ -166,7 +166,7 @@ export function beginOrder(world, nb, order) {
 }
 
 function fail(world, nb, order, reason) {
-  if (order.by === 'player') emit(world, 'cant', nb.id, { action: order.label || order.id, reason });
+  if (order.by === 'player') emit(world, 'cant', nb.id, { action: order.label || order.id, reason: reasonText(reason), code: reason });
   nb.thinkAt = world.t + 1;
   return false;
 }
@@ -185,7 +185,7 @@ function nextStage(world, nb) {
   if (!dest) {
     const order = { by: act.by, label: act.label, id: act.id };
     nb.action = null;
-    fail(world, nb, order, 'Can not get there');
+    fail(world, nb, order, 'no_route');
     return false;
   }
   st.goal = dest.goal;
@@ -197,7 +197,7 @@ function nextStage(world, nb) {
     release(world, nb.id);
     const order = { by: act.by, label: act.label, id: act.id };
     nb.action = null;
-    fail(world, nb, order, 'Can not get there');
+    fail(world, nb, order, 'no_route');
     return false;
   }
   nb.path = path;
@@ -336,7 +336,7 @@ function doTick(world, nb, dt) {
   const def = INTERACTIONS[act.base];
   const ctx = makeCtx(world, nb, act);
   // the object broke or caught fire under us
-  if (ctx.obj && act.base !== 'repair' && act.base !== 'extinguish' && act.base !== 'clean' && (ctx.obj.state.broken || ctx.obj.state.fire)) {
+  if (ctx.obj && !INTERACTIONS[act.base]?.fixes && (ctx.obj.state.broken || ctx.obj.state.fire)) {
     endAction(world, nb, 'broken'); return;
   }
   if (st.neighbor) {

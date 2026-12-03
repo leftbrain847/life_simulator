@@ -1,8 +1,8 @@
-// Tunables for the simulation. Every number the sim logic uses lives here (or in src/content/*).
+// Tunables for the household engine: every number its logic uses, with documented defaults. A game deep-merges
+// its own knobs over these (game.tuning), e.g. SIM.cooking for its kitchen interactions.
 // Time is in game minutes; needs are 0..100 (100 = fully satisfied).
 
 export const NEEDS = ['hunger', 'energy', 'bladder', 'hygiene', 'fun', 'social', 'comfort', 'room'];
-export const SKILLS = ['cooking', 'mechanical', 'charisma', 'body', 'logic', 'creativity', 'cleaning'];
 export const AGES = ['baby', 'child', 'teen', 'adult', 'elder'];
 export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -34,7 +34,6 @@ export const SIM = {
     // urgency curve: discomfort(v) = weight * ((100 - v) / 100) ^ power * 100
     weight: { hunger: 1.15, energy: 1.1, bladder: 1.25, hygiene: 0.85, fun: 0.9, social: 0.85, comfort: 0.6, room: 0.55 },
     power: { hunger: 2.2, energy: 2.3, bladder: 2.6, hygiene: 2, fun: 1.8, social: 1.9, comfort: 1.8, room: 1.8 },
-    labels: { hunger: 'Hunger', energy: 'Energy', bladder: 'Bladder', hygiene: 'Hygiene', fun: 'Fun', social: 'Social', comfort: 'Comfort', room: 'Room' },
     // need value at which a need-filling interaction stops on its own
     fullAt: 97,
     // a need below this is "urgent": autonomy breaks off unrelated activities for it
@@ -56,12 +55,12 @@ export const SIM = {
     lowNeedPenaltyBelow: 15, // each need under this adds an extra penalty
     lowNeedPenalty: 8,
     labels: [
-      { min: 70, id: 'elated', label: 'Elated' },
-      { min: 40, id: 'happy', label: 'Happy' },
-      { min: 12, id: 'fine', label: 'Fine' },
-      { min: -15, id: 'uneasy', label: 'Uneasy' },
-      { min: -45, id: 'sad', label: 'Unhappy' },
-      { min: -101, id: 'miserable', label: 'Miserable' },
+      { min: 70, id: 'elated' },
+      { min: 40, id: 'happy' },
+      { min: 12, id: 'fine' },
+      { min: -15, id: 'uneasy' },
+      { min: -45, id: 'sad' },
+      { min: -101, id: 'miserable' },
     ],
     refuseBelow: -55, // too unhappy for chores and skill practice ordered by the player
     needMoodletEvery: 10, // minutes between need-moodlet syncs
@@ -111,36 +110,13 @@ export const SIM = {
   },
 
   objects: {
-    breakChance: { electronics: 0.012, plumbing: 0.01, appliances: 0.008, hobbies: 0.004 },
-    dirtPerUse: { plumbing: 5, appliances: 6, surfaces: 0 },
-    dirtyAt: 60, // dirt above this shows as dirty and hurts the room
-    trashCapacity: 8,
-    puddleRoomPenalty: 12,
-    messRoomPenalty: 8, // dirty object / dirty dishes / full trash
-    brokenRoomPenalty: 4,
-    repairBaseMinutes: 60,
-    repairCost: 60, // phone repair service
-    repairServiceMinutes: 150,
-    shockChanceLowSkill: 0.18, // electronics repair below mechanical 3
+    dirtyAt: 60, // state.dirt above this hurts the room
+    puddleRoomPenalty: 12, // mess points per puddle
+    messRoomPenalty: 8, // per dirty object
+    brokenRoomPenalty: 4, // per broken object
+    fireRoomPenalty: 40, // per burning object
   },
 
-  cooking: {
-    gatherMinutes: 3,
-    cookMinutes: 28,
-    prepMinutes: 14,
-    quickMealMinutes: 12,
-    snackCost: 3,
-    mealCostPerServing: 6,
-    fireChancePerMinute: 0.0045, // at cooking 0; scales by (1 - skill/10)^2
-    fireSpreadMinutes: 40, // unattended fire then destroys the stove
-    extinguishMinutes: 8,
-    mealHungerBase: 62, // hunger restored by a whole plate at quality 1
-    mealSpoilsAfter: 6 * 60,
-    eatMinutes: 18,
-    pizzaCost: 40,
-    pizzaServings: 4,
-    pizzaArrivesIn: 50,
-  },
 
   social: {
     durationMinutes: [4, 8],
@@ -159,6 +135,8 @@ export const SIM = {
     },
     partnerAt: { romance: 45, friendship: 35 },
     householdMax: 8,
+    skill: null, // the skill socials practise (a game sets it, e.g. its charisma skill)
+    skillRate: 0.12,
   },
 
   family: {
@@ -215,8 +193,6 @@ export const SIM = {
     billBase: 25,
     billRate: 0.012, // of lot value per bill
     overdueDays: 3, // then something gets repossessed
-    paintingBase: 30,
-    paintingPerSkill: 45,
   },
 
   visitors: {
@@ -241,5 +217,7 @@ export const SIM = {
     minutesBase: 115,
     growth: 1.3,
     max: 10,
+    // learning speed by life stage: { stage: { skill: mul, all: mul } }
+    ageMul: { child: { all: 0.8 }, elder: { all: 0.9 } },
   },
 };

@@ -2,19 +2,21 @@
 // Runtime-only things (the catalog, a pathfinder, path/grid caches) live in a WeakMap keyed by the world, so the
 // world itself stays plain JSON.
 import { eventText } from './text.js';
-import { SIM, NEEDS, SKILLS, AGES } from './config.js';
+import { SIM, NEEDS, AGES } from './config.js';
+import { SKILLS } from './game.js';
 import { seedState, rand, makeRng } from './rng.js';
-import { TRAITS, randomTraits, TRAIT_IDS } from '../content/traits.js';
-import { ASPIRATIONS, ASPIRATION_IDS } from '../content/aspirations.js';
-import { randomFirst, randomLast } from '../content/names.js';
+import { TRAITS, randomTraits, TRAIT_IDS } from './game.js';
+import { ASPIRATIONS, ASPIRATION_IDS } from './game.js';
+import { randomFirst, randomLast, setGame } from './game.js';
 
 const ENV = new WeakMap();
 let defaultCatalog = {};
 
-// Objects the sim itself spawns (no catalog entry). The renderer can draw these from the id.
+// Objects the engine itself spawns (no catalog entry). The renderer can draw these from the id; the game's
+// table should offer an interaction named 'clean' to mop one up.
 export const SIM_ITEMS = {
   puddle: {
-    id: 'puddle', name: 'Puddle', category: 'misc', price: 0, footprint: [1, 1], height: 0.01, ads: {},
+    id: 'puddle', category: 'misc', price: 0, footprint: [1, 1], height: 0.01, ads: {},
     comfort: 0, environment: 0, interactions: ['clean'], spots: [{ id: 'side', x: 0.5, z: 1.1 }], blocks: false,
     tags: ['puddle', 'mess'], virtual: true,
   },
@@ -45,7 +47,9 @@ export function itemOf(world, objOrItemId) {
   return env(world).catalog[id] || SIM_ITEMS[id] || null;
 }
 
-export function createWorld({ seed = 1, catalog, pathfinder, townies = SIM.visitors.townies, startMinute = SIM.startMinute } = {}) {
+export function createWorld({ seed = 1, game, catalog, pathfinder, townies, startMinute } = {}) {
+  if (game) setGame(game);
+  townies ??= SIM.visitors.townies; startMinute ??= SIM.startMinute;
   if (catalog) setDefaultCatalog(catalog);
   const world = {
     version: SIM.version, seed, rng: seedState(seed), t: startMinute, speed: 1, acc: 0, tick: 0,
@@ -54,7 +58,7 @@ export function createWorld({ seed = 1, catalog, pathfinder, townies = SIM.visit
     layoutRev: {}, // lot id -> change counter (pathfinding and room caches)
     lastDay: Math.floor(startMinute / 1440) + 1,
     lastHour: Math.floor(startMinute / 60),
-    pending: [], // scheduled sim events: { at, kind, ... } (pizza, repair service, invited guests)
+    pending: [], // scheduled events: { at, kind, ... } (invited guests, adoptions, and the game's own kinds)
   };
   attachEnv(world, { catalog, pathfinder });
   if (townies > 0) addTownies(world, townies);
@@ -63,7 +67,7 @@ export function createWorld({ seed = 1, catalog, pathfinder, townies = SIM.visit
 
 export function newId(world, prefix) { return `${prefix}${world.nextId++}`; }
 
-// UI notification. kind: promotion, birthday, friend, fire, bills, baby, want, ... who: neighbor id or null
+// UI notification. who: neighbor id or null.
 // an event is a kind plus plain parameters; its sentence comes from the text table (textKey, default the kind)
 export function emit(world, kind, who, params = {}, textKey = kind) {
   // a plain string is still accepted as ready-made text (older call sites and tools)
@@ -127,7 +131,7 @@ export const objectsOn = (world, lotId) => Object.values(world.objects).filter((
 // ---------------------------------------------------------------- neighbors and households
 
 export function blankStats() {
-  return { meals: 0, books: 0, paintings: 0, workouts: 0, kisses: 0, chess: 0, promotions: 0, earned: 0, fires: 0, friendsMade: 0 };
+  return { kisses: 0, promotions: 0, earned: 0, friendsMade: 0 }; // the game counts its own (stats[key] = (stats[key] || 0) + 1)
 }
 
 export function makeNeighbor(world, init = {}, householdId = null) {
@@ -172,7 +176,7 @@ export function addHousehold(world, { name, funds = 20000, members = [], lot, ob
     lotId = lot;
     for (const o of objects || []) addObject(world, { ...o, lot: lotId });
   }
-  const hh = { id: hid, name: name || members[0]?.last || 'Household', funds, lot: lotId, members: [], bills: 0, billsDue: null, billsSince: null };
+  const hh = { id: hid, name: name || members[0]?.last || '', funds, lot: lotId, members: [], bills: 0, billsDue: null, billsSince: null };
   world.households[hid] = hh;
   for (const m of members) {
     const nb = makeNeighbor(world, { last: name, ...m }, hid);
@@ -229,7 +233,7 @@ export function placeMembersOnLot(world, hid) {
 
 export function addTownies(world, count) {
   const hid = newId(world, 'h');
-  const hh = { id: hid, name: 'Townies', funds: 0, lot: null, members: [], bills: 0, townies: true };
+  const hh = { id: hid, name: '', funds: 0, lot: null, members: [], bills: 0, townies: true };
   world.households[hid] = hh;
   const rng = () => rand(world);
   for (let i = 0; i < count; i++) {
