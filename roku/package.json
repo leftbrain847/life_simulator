@@ -16,5 +16,8 @@
     "brighterscript": "0.73.8",
     "brs-node": "2.7.1"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "overrides": {
+    "decode-uri-component": "0.5.1"
+  }
 }
