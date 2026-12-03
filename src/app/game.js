@@ -7,8 +7,8 @@ import { streetPlan } from './hood.js';
 /** The households the street starts with (originals; the creator makes the player's own). */
 export const PREMADE = [
   { name: 'Okonkwo-Hale', funds: 14200, members: [
-    { first: 'Tess', last: 'Okonkwo-Hale', age: 'adult', gender: 'f', traits: ['ambitious', 'neat', 'foodie'], aspiration: 'fortune' },
-    { first: 'Marcus', last: 'Okonkwo-Hale', age: 'adult', gender: 'm', traits: ['goofball', 'active', 'cheerful'], aspiration: 'family' },
+    { first: 'Tess', last: 'Okonkwo-Hale', age: 'adult', gender: 'f', traits: ['ambitious', 'neat', 'foodie'], aspiration: 'fortune', partner: 1, partnerKind: 'married', career: { id: 'business', level: 2 } },
+    { first: 'Marcus', last: 'Okonkwo-Hale', age: 'adult', gender: 'm', traits: ['goofball', 'active', 'cheerful'], aspiration: 'family', career: { id: 'culinary', level: 1 } },
     { first: 'Juniper', last: 'Okonkwo-Hale', age: 'child', gender: 'f', traits: ['creative', 'bookworm'], aspiration: 'creativity' },
   ] },
   { name: 'Varga', funds: 9800, members: [

@@ -90,6 +90,7 @@ export const INTERACTIONS = {
     est: 16, anim: 'cook', ages: ALL, category: 'need', autonomous: true,
     ads: (ctx) => ({ hunger: 42 * quality(ctx.item, 'hunger', 40) }), check: (ctx) => needsWorking(ctx) || (holdingMeal(ctx.nb) ? 'has_plate' : null),
     plan: (ctx) => [{ obj: ctx.obj.id, dur: SIM.cooking.quickMealMinutes / 3, anim: 'cook' }],
+    cost: () => SIM.cooking.mealCostPerServing,
     start: (ctx) => (spend(ctx.world, ctx.nb.household, SIM.cooking.mealCostPerServing) ? null : 'cant_afford'),
     done: (ctx, act) => {
       ctx.nb.holding = { kind: 'meal', quality: 0.5 * quality(ctx.item, 'hunger', 40), servings: 1, name: textList('MEALS').quick };
@@ -285,8 +286,8 @@ export const INTERACTIONS = {
     sleeps: true,
     est: 80, anim: 'sleep', ages: ALL, category: 'need', autonomous: true,
     ads: (ctx) => ({ energy: 28 * (isBed(ctx.item) ? bedQuality(ctx.item) : 0.8) * (sleepTimeFactor(ctx) > 1 ? 0.5 : 1), comfort: 8 }),
-    check: (ctx) => needsWorking(ctx) || (ctx.nb.needs.energy > SIM.autonomy.napBelow && ctx.order.by === 'auto' || ctx.nb.needs.energy > 90 ? 'not_tired' : null),
-    plan: (ctx) => [{ obj: ctx.obj.id, dur: 90, fill: 'energy', anim: 'sleep', seat: true, sleeping: true, spots: onSeat }],
+    check: (ctx) => needsWorking(ctx) || napCheck(ctx),
+    plan: (ctx) => [{ obj: ctx.obj.id, dur: SIM.rest.napMaxMinutes, fill: 'energy', anim: 'sleep', seat: true, sleeping: true, spots: onSeat }],
     fx: { energy: 0.24, comfort: 0.2 },
   },
   relax_in_bed: {
@@ -354,7 +355,11 @@ export const INTERACTIONS = {
     anim: 'computer', ages: GROWN, category: 'work', on: 'object|self',
     variants: (ctx) => CAREER_IDS.filter((id) => id !== ctx.nb.career?.id),
     autonomous: true,
-    bonus: (ctx) => (!ctx.nb.career && (ctx.world.households[ctx.nb.household]?.funds || 0) < 3000 ? 14 : -100),
+    bonus: (ctx) => {
+      const J = SIM.jobs;
+      if (ctx.nb.career || ctx.nb.retired) return -100;
+      return (ctx.world.households[ctx.nb.household]?.funds || 0) < J.brokeBelow ? J.lookBonusBroke : J.lookBonus;
+    },
     check: (ctx) => (ctx.obj && !working(ctx.obj) ? 'broken' : ctx.nb.age === 'elder' && ctx.nb.retired ? 'retired' : null),
     plan: (ctx) => [ctx.obj ? computerStage(ctx, 20) : { here: true, dur: 20, anim: 'phone' }],
     done: (ctx) => joinCareer(ctx.world, ctx.nb.id, ctx.arg || pickCareerFor(ctx)),
@@ -482,7 +487,8 @@ export const INTERACTIONS = {
     est: 45, anim: 'fix', ages: BIG, category: 'chore', autonomous: true, implicit: true,
     applies: (obj) => !!obj.state?.broken && !obj.state?.fire,
     ads: (ctx) => ({ room: 12 }), bonus: (ctx) => (essential(ctx.item) ? 14 : 3) * (ctx.nb.skills.mechanical >= 2 ? 1.3 : 0.8),
-    check: (ctx) => (ctx.obj.state?.broken ? null : 'not_broken'),
+    check: (ctx) => (!ctx.obj.state?.broken ? 'not_broken' : repairingIt(ctx) ? 'someone_on_it'
+      : ctx.order.by === 'auto' && repairCalled(ctx) ? 'repair_coming' : null),
     plan: (ctx) => [{ obj: ctx.obj.id, dur: Math.round(SIM.objects.repairBaseMinutes / (1 + ctx.nb.skills.mechanical * 0.25)), anim: 'fix', spots: standSpot }],
     skill: { name: 'mechanical', rate: 1.2 },
     tick: (ctx, act, m) => {
@@ -589,7 +595,9 @@ export const INTERACTIONS = {
     cost: () => SIM.objects.repairCost,
     anim: 'phone', ages: GROWN, category: 'phone', on: 'self', autonomous: true,
     bonus: (ctx) => (ctx.nb.skills.mechanical < 2 && brokenOn(ctx).some((b) => essential(b.item)) ? 10 : -100),
-    check: (ctx) => (!brokenOn(ctx).length ? 'nothing_broken' : ctx.world.pending.some((p) => p.kind === 'repair' && p.lot === ctx.nb.at) ? 'repair_coming' : (ctx.world.households[ctx.nb.household]?.funds ?? 0) < SIM.objects.repairCost ? 'cant_afford' : null),
+    check: (ctx) => (!brokenOn(ctx).length ? 'nothing_broken' : repairCalled(ctx) ? 'repair_coming'
+      : brokenOn(ctx).every((b) => repairingIt({ ...ctx, obj: b.obj })) ? 'someone_on_it'
+        : (ctx.world.households[ctx.nb.household]?.funds ?? 0) < SIM.objects.repairCost ? 'cant_afford' : null),
     plan: () => [{ here: true, dur: 4, anim: 'phone' }],
     done: (ctx) => {
       if (!spend(ctx.world, ctx.nb.household, SIM.objects.repairCost)) return;
@@ -633,6 +641,27 @@ function babyIn(ctx) {
 }
 
 
+// the hours someone should be in bed: from their bedtime to their wake hour (shifted by night owl / early bird)
+function isNight(world, nb) {
+  const R = SIM.rest;
+  const h = (hourOf(world.t) - traitFlag(nb, 'sleepShift', 0) + 24) % 24;
+  const bed = R.bedtime[nb.age] ?? R.bedtime.adult, wake = R.wakeHour[nb.age] ?? R.wakeHour.adult;
+  return h >= bed || h < wake;
+}
+
+function napCheck(ctx) {
+  const { nb, world } = ctx;
+  if (nb.needs.energy > 90) return 'not_tired';
+  if (ctx.order.by !== 'auto') return null;
+  if (nb.needs.energy > SIM.autonomy.napBelow) return 'not_tired';
+  if (isNight(world, nb)) return 'sleep_instead';
+  if ((nb.recent?.nap || 0) > SIM.rest.napAgainAfterRecent) return 'not_tired';
+  return null;
+}
+
+const repairingIt = (ctx) => presentOn(ctx.world, ctx.nb.at).some((o) => o.id !== ctx.nb.id && o.action?.base === 'repair' && o.action.target?.id === ctx.obj?.id);
+const repairCalled = (ctx) => ctx.world.pending.some((p) => p.kind === 'repair' && p.lot === ctx.nb.at);
+
 function computerStage(ctx, dur) {
   // sit at the desk chair in front of the computer if there is one
   const c = centerOf(ctx.obj, ctx.item);
@@ -657,27 +686,22 @@ function chessPartner(ctx) {
 
 function sleepTimeFactor(ctx) {
   const A = SIM.autonomy;
-  const shift = traitFlag(ctx.nb, 'sleepShift', 0);
-  const h = (hourOf(ctx.world.t) - shift + 24) % 24;
-  const bedtime = ctx.nb.age === 'child' ? 20 : A.nightStart;
-  const night = h >= bedtime || h < A.nightEnd;
-  if (night) return A.sleepNightBoost;
+  if (isNight(ctx.world, ctx.nb)) return A.sleepNightBoost;
   return ctx.nb.needs.energy < 25 ? 1 : A.sleepDayDamp;
 }
 
 function wakeUp(ctx, act) {
   const { nb, world } = ctx;
-  const N = SIM.needs;
-  if (nb.needs.energy >= N.fullAt) return true;
-  if ((nb.needs.bladder < 10 || nb.needs.hunger < 10) && nb.needs.energy > 25) return true;
+  const N = SIM.needs, R = SIM.rest;
+  if ((nb.needs.bladder < R.wakeForNeedBelow || nb.needs.hunger < R.wakeForNeedBelow) && nb.needs.energy > 25) return true;
   // alarm: work or school soon
   const shift = nextShift(world, nb);
   if (shift && shift.start - world.t <= SIM.careers.wakeBeforeMinutes && shift.start > world.t && nb.needs.energy >= 40) return true;
-  // a light sleeper gets up in the morning once rested enough
-  const h = hourOf(world.t);
-  const shiftH = traitFlag(nb, 'sleepShift', 0);
-  if (h >= 7 + shiftH && h < 20 && nb.needs.energy >= 80) return true;
-  return false;
+  // at night they stay in bed even when rested (no cooking at 2 am, no chatting at 5), up to a long night's sleep
+  if (isNight(world, nb)) return nb.needs.energy >= N.fullAt && world.t - act.doSince >= R.maxNightMinutes;
+  if (nb.needs.energy >= N.fullAt) return true;
+  // in the morning they get up once rested enough
+  return nb.needs.energy >= R.morningWakeEnergy;
 }
 
 function cookTick(ctx, act, m) {

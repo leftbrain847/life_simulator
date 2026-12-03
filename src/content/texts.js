@@ -133,5 +133,6 @@ export const REASONS = {
   no_bills: 'No bills due', no_baby: 'No baby here', need_fridge: 'Needs a working fridge', need_stove: 'Needs a stove or counter',
   need_plate: 'Needs a plate of food', need_job: 'Needs a job', nobody_to_call: 'Knows nobody to call', no_need_care: 'Does not need it',
   busy_now: 'Busy right now', repair_coming: 'Already on the way', already_empty: 'Already empty', already_done: 'Already done',
-  already_clean: 'Already clean', already_asleep: 'Already asleep',
+  already_clean: 'Already clean', already_asleep: 'Already asleep', someone_on_it: 'Someone is already on it',
+  sleep_instead: 'Time for bed',
 };

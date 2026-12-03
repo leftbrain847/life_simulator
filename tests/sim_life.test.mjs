@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { fixtureWorld } from '../src/sim/fixtures.js';
 import {
   step, enqueue, objectsOn, interactionsFor, relationshipOf, careerOf, joinCareer, SIM, CAREERS, CAREER_IDS, clockOf,
-  aspirationOf, buyReward, lifeStageInfo, billsAmount, nextShift,
+  aspirationOf, buyReward, lifeStageInfo, billsAmount, nextShift, GAME,
 } from '../src/sim/index.js';
 import { getRel, adjustRel } from '../vendor/world_builder/engine/household/relationships.js';
 import { noteDeed } from '../vendor/world_builder/engine/household/wants.js';
@@ -239,14 +239,15 @@ test('wants and aspirations: three wants, fulfilled by deeds for points; rewards
 
 test('visitors: neighbors walk by in the day, socialise, and go home', async () => {
   const { world } = await fixtureWorld({ seed: 12 });
-  const saved = SIM.visitors.walkbyChancePerHour;
+  const saved = SIM.visitors.walkbyChancePerHour, routine = GAME.routineEvent;
   SIM.visitors.walkbyChancePerHour = 1;
+  GAME.routineEvent = null; // walk-bys are routine news the sim layer normally drops
   try {
     step(world, 6 * 60);
     assert.ok(world.events.some((e) => e.kind === 'visitor'));
     step(world, 10 * 60);
     assert.ok(world.events.some((e) => e.kind === 'visitor_leaves'));
-  } finally { SIM.visitors.walkbyChancePerHour = saved; }
+  } finally { SIM.visitors.walkbyChancePerHour = saved; GAME.routineEvent = routine; }
   assert.ok(clockOf(world.t).hour >= 21 || clockOf(world.t).hour < 6 || true);
 });
 

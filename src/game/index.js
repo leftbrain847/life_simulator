@@ -2,8 +2,9 @@
 // (./interactions.js), the game's own tuning knobs, deliveries (pizza, repair service), kinds of mess and the
 // catalog conventions. src/sim/index.js hands this to setGame(); nothing here holds engine mechanics.
 import {
-  SIM, emit, itemOf, objectsOn, lotEntry, isKind, textList,
+  SIM, emit, itemOf, objectsOn, presentOn, lotEntry, isKind, textList,
 } from '../../vendor/world_builder/engine/household/kit.js';
+import { sendHome } from '../../vendor/world_builder/engine/household/visitors.js';
 import { INTERACTIONS } from './interactions.js';
 import { TRAITS, MAX_TRAITS } from '../content/traits.js';
 import { SOCIALS } from '../content/socials.js';
@@ -44,7 +45,20 @@ export const TUNING = {
     pizzaQuality: 0.78,
   },
   money: { paintingBase: 30, paintingPerSkill: 45 },
+  rest: {
+    bedtime: { child: 20, teen: 23, adult: 22, elder: 21 }, // hours; in bed until wakeHour unless something is urgent
+    wakeHour: { child: 6, teen: 6, adult: 6, elder: 6 },
+    morningWakeEnergy: 80, // out of bed after wakeHour once energy is this high
+    wakeForNeedBelow: 10, // a bladder or hunger this low gets them up at any hour
+    maxNightMinutes: 11 * 60, // a fully rested sleeper gets up after this long even before wakeHour
+    napMaxMinutes: 90,
+    napAgainAfterRecent: 45, // free will does not nap again while recent nap minutes (decaying) are above this
+  },
+  jobs: { brokeBelow: 3000, lookBonusBroke: 14, lookBonus: 3 }, // free will looking for work without a job
   social: { skill: 'charisma' }, // socials practise charisma
+  // needs fall ~10% faster than the engine's defaults: free will keeps people going, the player is what makes them thrive
+  needs: { decayPerHour: { hunger: 5.7, energy: 5.0, bladder: 7.5, hygiene: 3.8, fun: 5.1, social: 3.5, comfort: 5, room: 0 } },
+  autonomy: { boredomMinutes: 35 }, // the same hobby again loses its shine sooner than the engine default (60)
   skills: { ageMul: { child: { all: 0.8, creativity: 1.2, logic: 1.2 }, elder: { all: 0.9 } } },
 };
 
@@ -98,6 +112,29 @@ export const PENDING = {
   },
 };
 
+// Workaround for an engine bug (to fix upstream): a guest on the way out whose walk is cut short (a fire makes them
+// panic) keeps visit.leaving set and is never sent home again, so they stay for days. Once an hour, send them again.
+export function hourly(world, hid) {
+  const lot = world.households[hid]?.lot;
+  for (const nb of presentOn(world, lot)) {
+    if (!nb.visit?.leaving || nb.action?.base === 'leave_lot' || nb.queue.some((q) => q.base === 'leave_lot')) continue;
+    nb.visit.leaving = false;
+    sendHome(world, nb);
+  }
+}
+
+// routine happenings the sim layer drops instead of reporting (fewer, more meaningful events)
+export const EVENTS = { skillNewsFrom: 3 };
+export function routineEvent(e) {
+  switch (e.kind) {
+    case 'visitor_leaves': case 'meal': return true;
+    case 'visitor': return !e.invited; // people walking by
+    case 'skill': return e.level < EVENTS.skillNewsFrom;
+    case 'repaired': return !e.service; // the family's own fixes (the paid service still reports)
+    default: return false;
+  }
+}
+
 // reasons menus leave out rather than grey out
 export const HIDE_REASONS = ['not_appropriate', 'not_guest', 'already_met', 'no_grudge', 'no_need', 'live_together', 'only_babies', 'too_young'];
 
@@ -107,5 +144,5 @@ export const GAME = {
   commonWants: ['chat', 'watch_tv', 'take_shower', 'skill_any'],
   names: { first: randomFirst, last: randomLast },
   interactions: INTERACTIONS, texts: TEXTS, tuning: TUNING, hideReasons: HIDE_REASONS,
-  pending: PENDING, messOf, kinds: KINDS,
+  pending: PENDING, messOf, kinds: KINDS, routineEvent, hourly,
 };

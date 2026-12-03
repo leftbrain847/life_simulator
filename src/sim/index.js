@@ -1,7 +1,8 @@
 // The Sim API (see ARCHITECTURE.md): world_builder's household engine (vendor/world_builder/engine/household, an
 // unchanged copy) with this game (src/game) poured in. This file only sets the game and wraps a few calls:
 //   createWorld / load pass the game; step runs the engine one tick at a time so that after every tick nb.prev is
-//   the tick's starting position (render blending) and world.options.aging (the new-game option) is honoured.
+//   the tick's starting position (render blending) and world.options.aging (the new-game option) is honoured;
+//   the game's routine events (GAME.routineEvent) are dropped after each step.
 import * as engine from '../../vendor/world_builder/engine/household/index.js';
 import { SIM, setGame } from '../../vendor/world_builder/engine/household/index.js';
 import { GAME } from '../game/index.js';
@@ -17,6 +18,23 @@ export function createWorld(opts = {}) {
 
 export function load(str, opts = {}) {
   return engine.load(str, { game: GAME, ...opts });
+}
+
+// Milestones and wishes already true when a household is made (a parent's "Have a child") count as done, with no
+// points, mood or news: the engine's addHousehold checks aspirations straight away. (To move upstream.)
+export function addHousehold(world, spec) {
+  const seq = world.eventSeq;
+  const hid = engine.addHousehold(world, spec);
+  const members = new Set(world.households[hid].members);
+  const MOODLET = { milestone: 'milestone', wish: 'lifetime_wish' };
+  world.events = world.events.filter((e) => {
+    if (e.n <= seq || !MOODLET[e.kind] || !members.has(e.who)) return true;
+    const nb = world.neighbors[e.who];
+    nb.points -= e.points || 0;
+    nb.moodlets = nb.moodlets.filter((m) => m.id !== MOODLET[e.kind]);
+    return false;
+  });
+  return hid;
 }
 
 // world.options (set by the app): { aging: false } stops people growing older
@@ -46,6 +64,7 @@ export function step(world, dtMinutes) {
   applyOptions(world);
   const T = SIM.tickMinutes;
   const reach = 2 * SIM.move.runTilesPerMinute * T + 1;
+  const seq = world.eventSeq;
   let acc = world.acc + dtMinutes; // the engine sees one tick at a time; the rest waits here
   let n = 0;
   const held = [];
@@ -67,5 +86,6 @@ export function step(world, dtMinutes) {
     }
   }
   world.acc = Math.max(0, acc);
+  if (world.eventSeq !== seq && GAME.routineEvent) world.events = world.events.filter((e) => e.n <= seq || !GAME.routineEvent(e));
   return n;
 }
