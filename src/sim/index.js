@@ -41,6 +41,7 @@ export function addHousehold(world, spec) {
     const nb = world.neighbors[id];
     if (nb.age === 'baby') { nb.autonomy = false; }
     rollWants(world, nb);
+    checkAspiration(world, nb);
   }
   return hid;
 }

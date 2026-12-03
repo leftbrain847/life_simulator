@@ -119,7 +119,7 @@ export function goAway(world, nb, kind) {
   if (!s || nb.away) return;
   if (nb.action) endAction(world, nb, 'work');
   const start = Math.floor(world.t / DAY) * DAY + s.start * 60;
-  nb.away = { kind, since: world.t, until: start + s.hours * 60, mood: nb.mood, energy: nb.needs.energy, hygiene: nb.needs.hygiene };
+  nb.away = { kind, since: world.t, until: start + s.hours * 60, hours: s.hours, mood: nb.mood, energy: nb.needs.energy, hygiene: nb.needs.hygiene };
   nb.at = null;
   nb.path = [];
   nb.holding = null;
@@ -154,7 +154,7 @@ function comeHome(world, nb) {
     const v = (perHour + (extra[need] || 0)) * hours;
     nb.needs[need] = clamp(nb.needs[need] + v, Math.min(nb.needs[need], W.workNeedFloor), 100);
   }
-  if (away.kind === 'work' && nb.career) finishWorkday(world, nb, away, hours);
+  if (away.kind === 'work' && nb.career) finishWorkday(world, nb, away, away.hours ?? hours);
   if (away.kind === 'school' && nb.school) finishSchoolday(world, nb, away);
   nb.thinkAt = world.t;
 }

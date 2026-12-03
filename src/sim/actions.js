@@ -142,7 +142,7 @@ export function beginOrder(world, nb, order) {
   const ctx = makeCtx(world, nb, order);
   if (def?.resolveArg && !ctx.arg) { ctx.arg = def.resolveArg(ctx); order.arg = ctx.arg; }
   let reason = availability(def, ctx);
-  if (!reason && order.by === 'player' && (def.category === 'chore' || def.category === 'skill') && nb.mood < SIM.mood.refuseBelow) {
+  if (!reason && order.by === 'player' && !def.noRefuse && !def.urgent && (def.category === 'chore' || def.category === 'skill') && nb.mood < SIM.mood.refuseBelow) {
     reason = 'Too unhappy right now';
   }
   if (reason) return fail(world, nb, order, reason);

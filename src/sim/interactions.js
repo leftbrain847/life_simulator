@@ -551,7 +551,7 @@ export const INTERACTIONS = {
     done: (ctx) => scheduleVisit(ctx.world, ctx.arg, ctx.nb.at, { inviter: ctx.nb.id }),
   },
   pay_bills: {
-    label: 'Pay the Bills', anim: 'phone', ages: GROWN, category: 'chore', on: 'self', autonomous: true,
+    noRefuse: true, label: 'Pay the Bills', anim: 'phone', ages: GROWN, category: 'chore', on: 'self', autonomous: true,
     bonus: (ctx) => { const hh = ctx.world.households[ctx.nb.household]; return hh?.bills > 0 ? (ctx.world.t > (hh.billsDue ?? Infinity) - 720 ? 30 : 6) : -100; },
     check: (ctx) => {
       const hh = ctx.world.households[ctx.nb.household];

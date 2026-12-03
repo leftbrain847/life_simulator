@@ -81,7 +81,7 @@ export const SOCIALS = {
   },
   apologize: {
     label: 'Apologize', anim: 'talk', reply: 'talk', category: 'friendly', friendship: 9, rejectFriendship: -2,
-    maxFriendship: 15, needsGrudge: true, autonomous: true, accept: 0.7, moodlets: { actor: 'forgiven', target: 'forgiven' },
+    needsGrudge: true, autonomous: true, accept: 0.7, moodlets: { actor: 'forgiven', target: 'forgiven' },
   },
   say_goodbye: {
     label: 'Say Goodbye', anim: 'wave', reply: 'wave', category: 'friendly', friendship: 1, always: true,
