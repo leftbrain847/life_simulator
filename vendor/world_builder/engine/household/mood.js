@@ -2,7 +2,7 @@
 import { moodText } from './text.js';
 import { SIM, NEEDS } from './config.js';
 import { clamp } from './util.js';
-import { MOODLETS } from '../content/moodlets.js';
+import { MOODLETS } from './game.js';
 import { traitsOf } from './world.js';
 
 export function addMoodlet(world, nb, id, { minutes, amount, mul = 1 } = {}) {

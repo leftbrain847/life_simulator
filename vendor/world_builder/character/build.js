@@ -8,6 +8,7 @@
 //   3. makeShaper: a cloned geometry gets its own userData (clones shared the body's rest arrays).
 //   4. coverSkin + CHAR.cover: body triangles wholly under a worn garment are dropped (skin poked through borrowed
 //      clothes); normals use the full index (geometry.userData.fullIndex).
+//   6. keep(): a load that fails leaves its cache, so a later call fetches again (a cached rejection never recovered).
 // Character looks on real townsperson models: a design (web/character/controls.js values, colours and choices) applied to
 // a packed person (public/street/people/<name>/). Loaded lazily: by the designer, and by the crowd when someone wears
 // a design (town.js asks for a 'c:<hash>' model).
@@ -31,12 +32,17 @@ const comp = (a, i, k) => (k === 0 ? a.getX(i) : k === 1 ? a.getY(i) : k === 2 ?
 
 export { prepPerson };
 let gltfLoader = null;
+/** LOCAL CHANGE (6): cache a load's promise, but forget it if it fails (the next call tries again). */
+function keep(map, key, make) {
+  if (!map.has(key)) { const p = make(); map.set(key, p); p.catch(() => { if (map.get(key) === p) map.delete(key); }); }
+  return map.get(key);
+}
 const models = new Map(); // url -> Promise<{ scene, animations }> (loaded once; figures are clones that share textures)
 /** A townsperson's packed model, loaded once: { scene, animations }. Use clonePerson() for a figure of your own. */
 export function loadPersonModel(base, name) {
   const url = ASSET.person(base, name);
-  if (!models.has(url)) { gltfLoader ??= new GLTFLoader(); models.set(url, gltfLoader.loadAsync(url).then((g) => { normalizePerson(g.scene); return g; })); }
-  return models.get(url);
+  gltfLoader ??= new GLTFLoader();
+  return keep(models, url, () => gltfLoader.loadAsync(url).then((g) => { normalizePerson(g.scene); return g; }));
 }
 /**
  * Neighborhood: put every skinned mesh of a packed person in model space (metres). The packer folds each mesh's
@@ -95,8 +101,7 @@ const slotOf = (m) => m.userData.slot ?? m.name;
 // ---------------------------------------------------------------- data
 const files = new Map(); // url -> Promise<ArrayBuffer|object>
 function get(url, type = 'arraybuffer') {
-  if (!files.has(url)) files.set(url, new Promise((res, rej) => { const l = new THREE.FileLoader(); l.setResponseType(type); l.load(url, res, undefined, rej); }));
-  return files.get(url);
+  return keep(files, url, () => new Promise((res, rej) => { const l = new THREE.FileLoader(); l.setResponseType(type); l.load(url, res, undefined, rej); }));
 }
 /** Forget loaded data (the designer closed and nobody wears a design): it is reloaded when next needed. */
 export function dropData() {
@@ -116,7 +121,7 @@ let wardTable = { slots: {} };
 export function setWardrobe(t) { wardTable = t || { slots: {} }; wardIdx = null; }
 export function wardrobeIndex() { return (wardIdx ??= Promise.resolve(wardTable)); }
 function loadDonor(base, person, lib) {
-  if (!donors.has(person)) donors.set(person, Promise.all([clonePerson(base, person), loadPerson(base, person)]).then(([g, data]) => ({ scene: g.scene, data, fit: fitOf(g.scene, data, lib) })));
+  keep(donors, person, () => Promise.all([clonePerson(base, person), loadPerson(base, person)]).then(([g, data]) => ({ scene: g.scene, data, fit: fitOf(g.scene, data, lib) })));
   return donors.get(person);
 }
 /** A loaded model's body on the base mesh (fit.js bodyFit), from its body's bind-space rest positions. */
@@ -133,7 +138,7 @@ function fitOf(root, data, lib) {
 let libP = null;
 /** The morph library: { targets: Map(name -> { idx: Uint16Array, d: Float32Array (metres) }), joints, count }. */
 export function loadLibrary(base) {
-  return libP ??= (async () => {
+  if (!libP) { libP = (async () => {
     const g = await get(`${base}people/morphs.gltf`, 'json'), bin = await get(`${base}people/${g.buffers[0].uri}`);
     const ms = g.nodes[0].scale?.[0] ?? CHAR.morphScale, prim = g.meshes[0].primitives[0], ex = g.meshes[0].extras, targets = new Map();
     prim.targets.forEach((t, k) => {
@@ -147,14 +152,15 @@ export function loadLibrary(base) {
     const pa = g.accessors[prim.attributes.POSITION], pv = g.bufferViews[pa.bufferView], pq = new Int16Array(bin, pv.byteOffset || 0, pa.count * 3), canon = new Float32Array(pa.count * 3);
     for (let i = 0; i < canon.length; i++) canon[i] = (pq[i] / 32767) * ms;
     return { targets, joints: ex.joints || {}, count: ex.vertices, base: canon };
-  })();
+  })(); const p = libP; p.catch(() => { if (libP === p) libP = null; }); } // LOCAL CHANGE (6)
+  return libP;
 }
 
 const persons = new Map();
 /** A packed person's designer data: meta (<name>.json) and each mesh's fit on the base mesh (<name>.map.bin: the
  * body's vertex, MakeHuman's three reference vertices and weights for everything fitted to it). */
 export function loadPerson(base, name) {
-  if (!persons.has(name)) persons.set(name, (async () => {
+  keep(persons, name, async () => {
     const meta = await get(`${base}people/${name}.json`, 'json'), map = await get(`${base}people/${name}/${name}.map.bin`), meshes = {};
     for (const t of meta.map || []) {
       if (t.kind === 1) { meshes[t.mesh] = { kind: 1, idx: new Uint16Array(map, t.offset, t.count) }; continue; }
@@ -164,7 +170,7 @@ export function loadPerson(base, name) {
       meshes[t.mesh] = { kind: 3, k: 3, refs: new Uint16Array(map, t.offset, t.count * 3), w };
     }
     return { meta, meshes };
-  })());
+  });
   return persons.get(name);
 }
 

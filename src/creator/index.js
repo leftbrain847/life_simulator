@@ -288,6 +288,7 @@ export function openCreator(host, opts = {}) {
   api.select = (i) => { sel = hist.now.members[i]?.uid ?? sel; render(); };
   api.tab = (t) => { tab = t; stage.set({ tab, pose: TAB_POSE[tab] }); render(); };
   api.occasion = (k) => { occasion = k; render(); };
+  api.close = api; // hosts may call handle() or handle.close()
   return api;
 }
 

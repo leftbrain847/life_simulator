@@ -1,4 +1,4 @@
-// Every player-facing sentence and label the simulation produces. The mechanism in src/sim/ only emits event kinds
+// Every player-facing sentence and label the simulation produces. The engine (world_builder household) only emits event kinds
 // with plain parameters; these templates turn them into words. h = helpers: h.name(id) full name, h.first(id).
 // A different game poured into the same mechanism replaces this file.
 
@@ -110,3 +110,29 @@ export const NEED_LABELS = {
 export const MOOD_LABELS = { elated: 'Elated', happy: 'Happy', fine: 'Fine', uneasy: 'Uneasy', sad: 'Unhappy', miserable: 'Miserable' };
 
 export const STAGE_LABELS = { baby: 'baby', child: 'child', teen: 'teenager', adult: 'adult', elder: 'elder' };
+
+// reason codes (the engine's and this game's interactions) in words: greyed-out menu entries and "can not" notes
+export const REASONS = {
+  // engine
+  unknown_action: 'Unknown action', too_young: 'Too young', wrong_age: 'Not for this age', gone: 'Gone', not_here: 'Not here',
+  not_available: 'Not available', unknown_neighbor: 'Unknown neighbor', baby: 'Babies can not do that', queue_full: 'Queue is full',
+  too_unhappy: 'Too unhappy right now', cannot_now: 'Can not do that now', no_route: 'Can not get there', sleeping: 'Sleeping',
+  busy: 'Busy', busy_talking: 'Busy talking', not_possible: 'Not possible', already_met: 'Already know each other',
+  not_close: 'Not close enough', no_need: 'No need', not_enough_romance: 'Not enough romance', no_grudge: 'Nothing to apologize for',
+  not_appropriate: 'Not appropriate', need_partner: 'Must be partners first', need_engaged: 'Must be engaged',
+  live_together: 'Already live together', need_close: 'Must be partners or best friends', household_full: 'Household is full',
+  only_home: 'Only at home', need_live_together: 'Must live together', need_adults: 'Both must be adults',
+  expecting: 'Already expecting', not_guest: 'Not a guest', unknown_reward: 'Unknown reward', have_it: 'Already has it',
+  need_points: 'Not enough points',
+  // this game's interactions
+  cant_afford: 'Can not afford it', cant_afford_groceries: 'Can not afford groceries', has_plate: 'Already has a plate',
+  not_tired: 'Not tired', no_dishes: 'No dirty dishes', broken: 'Broken', on_fire: 'On fire!', retired: 'Retired',
+  pizza_coming: 'Pizza is on its way', only_babies: 'Only for babies', nothing_broken: 'Nothing is broken', not_sleepy: 'Not sleepy',
+  not_hungry: 'Not hungry', not_broken: 'Not broken', nobody_free: 'Nobody free to invite', no_school: 'No school', no_job: 'No job',
+  no_homework: 'No homework', no_free_stove: 'No free stove or counter', no_food: 'No food here', no_fire: 'No fire',
+  no_bills: 'No bills due', no_baby: 'No baby here', need_fridge: 'Needs a working fridge', need_stove: 'Needs a stove or counter',
+  need_plate: 'Needs a plate of food', need_job: 'Needs a job', nobody_to_call: 'Knows nobody to call', no_need_care: 'Does not need it',
+  busy_now: 'Busy right now', repair_coming: 'Already on the way', already_empty: 'Already empty', already_done: 'Already done',
+  already_clean: 'Already clean', already_asleep: 'Already asleep', someone_on_it: 'Someone is already on it',
+  sleep_instead: 'Time for bed',
+};

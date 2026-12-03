@@ -36,7 +36,7 @@ anims.forEach((a, i) => {
   const id = `g${i}`, age = ages[i % ages.length], frame = i % 2 ? 'm' : 'f';
   world.neighbors[id] = { id, first: first[i % first.length], last: a, age, look: randomLook(rng, { frame, wildness: 0.2 }), household: i % 3 ? 'h1' : 'h2',
     pos: { x, z, level: 0 }, facing: 0, action: { anim: a, interaction: null }, needs: { hunger: 60 + (i * 7) % 40 }, mood: ((i * 37) % 200) - 100 };
-  // furniture where behaviours.js expects it by default: seats under the hips, fronts ahead, beds centred, head the way they face
+  // furniture where behaviours.js expects it by default: seats under the hips, fronts ahead, beds centred, feet the way they face
   const W = BEHAVIOURS.words[a] || {}, wood = 0x7b5a44;
   if (W.seat) { const h = FU[W.seat]; box(0.46, h, 0.44, x, h / 2, z - 0.02, W.seat === 'toilet' ? 0xf4f4f4 : W.seat === 'sofa' ? 0x5b7c99 : wood); if (W.seat !== 'toilet') box(0.46, 0.5, 0.06, x, h + 0.25, z - 0.25, W.seat === 'sofa' ? 0x5b7c99 : wood); }
   if (W.front === 'table') box(0.9, 0.04, 0.6, x, FU.table.top - 0.02, z + FU.table.ahead + 0.3, 0xd8cfc0);

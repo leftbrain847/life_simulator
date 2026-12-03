@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { fixtureWorld } from '../src/sim/fixtures.js';
 import {
   step, enqueue, objectsOn, interactionsFor, relationshipOf, careerOf, joinCareer, SIM, CAREERS, CAREER_IDS, clockOf,
-  aspirationOf, buyReward, lifeStageInfo, billsAmount,
+  aspirationOf, buyReward, lifeStageInfo, billsAmount, nextShift, GAME,
 } from '../src/sim/index.js';
-import { getRel, adjustRel } from '../src/sim/relationships.js';
-import { noteDeed } from '../src/sim/wants.js';
-import { growUp } from '../src/sim/life.js';
-import { arrive } from '../src/sim/visitors.js';
+import { getRel, adjustRel } from '../vendor/world_builder/engine/household/relationships.js';
+import { noteDeed } from '../vendor/world_builder/engine/household/wants.js';
+import { growUp } from '../vendor/world_builder/engine/household/life.js';
+import { arrive } from '../vendor/world_builder/engine/household/visitors.js';
 
 const objOf = (world, item) => objectsOn(world, 'lot_good').find((o) => o.item === item);
 const fill = (nb, v = 90) => { for (const k of Object.keys(nb.needs)) nb.needs[k] = v; };
@@ -56,7 +56,7 @@ test('work: missing requirements hold a promotion back and say why', async () =>
   maya.career.level = 3;
   maya.career.performance = 150;
   maya.skills.charisma = 0;
-  const { checkCareer } = await import('../src/sim/careers.js');
+  const { checkCareer } = await import('../vendor/world_builder/engine/household/careers.js');
   checkCareer(world, maya);
   assert.equal(maya.career.level, 3);
   assert.ok(world.events.some((e) => e.kind === 'career_needs' && /Charisma/.test(e.text)));
@@ -239,13 +239,57 @@ test('wants and aspirations: three wants, fulfilled by deeds for points; rewards
 
 test('visitors: neighbors walk by in the day, socialise, and go home', async () => {
   const { world } = await fixtureWorld({ seed: 12 });
-  const saved = SIM.visitors.walkbyChancePerHour;
+  const saved = SIM.visitors.walkbyChancePerHour, routine = GAME.routineEvent;
   SIM.visitors.walkbyChancePerHour = 1;
+  GAME.routineEvent = null; // walk-bys are routine news the sim layer normally drops
   try {
     step(world, 6 * 60);
     assert.ok(world.events.some((e) => e.kind === 'visitor'));
     step(world, 10 * 60);
     assert.ok(world.events.some((e) => e.kind === 'visitor_leaves'));
-  } finally { SIM.visitors.walkbyChancePerHour = saved; }
+  } finally { SIM.visitors.walkbyChancePerHour = saved; GAME.routineEvent = routine; }
   assert.ok(clockOf(world.t).hour >= 21 || clockOf(world.t).hour < 6 || true);
+});
+
+test('a child never sees romantic socials, even with a close family member', async () => {
+  const { world, who } = await fixtureWorld({ seed: 4, autonomy: false });
+  const iris = who('Iris'), maya = who('Maya');
+  adjustRel(world, iris.id, maya.id, { friendship: 80, romance: 60 });
+  for (const [a, b] of [[iris, maya], [maya, iris]]) {
+    const ids = interactionsFor(world, a.id, { kind: 'neighbor', id: b.id }).map((e) => e.id);
+    assert.ok(ids.includes('chat') && ids.includes('hug'));
+    for (const r of ['flirt', 'kiss', 'propose']) assert.ok(!ids.includes(r), `${a.first} -> ${b.first}: ${r} hidden`);
+  }
+  const r = enqueue(world, iris.id, 'kiss', { kind: 'neighbor', id: maya.id });
+  if (r.ok) { step(world, 10); assert.equal(getRel(world, iris.id, maya.id).flags?.kissed ?? false, false); }
+});
+
+test('world.options.aging = false keeps everyone the same age', async () => {
+  const { world, who } = await fixtureWorld({ seed: 6, autonomy: true });
+  const iris = who('Iris');
+  world.options = { aging: false };
+  const days = iris.ageDays;
+  step(world, 3 * 24 * 60);
+  assert.equal(iris.ageDays, days);
+  world.options = { aging: true };
+  step(world, 24 * 60);
+  assert.ok(iris.ageDays > days);
+});
+
+test('someone still home when their school starts is sent off without free will running on no lot', async () => {
+  const { world, who } = await fixtureWorld({ seed: 3 });
+  const iris = who('Iris');
+  step(world, 60);
+  const s = nextShift(world, iris);
+  assert.equal(s.kind, 'school');
+  step(world, s.start - world.t - SIM.tickMinutes);
+  // stuck at home right before the bell, idle and free to choose
+  iris.action = null; iris.queue = []; iris.thinkAt = 0; iris.away = null; iris.at = iris.lot;
+  for (const k of Object.keys(iris.needs)) iris.needs[k] = 30;
+  step(world, SIM.tickMinutes);
+  assert.equal(iris.away?.kind, 'school');
+  assert.equal(iris.at, null);
+  assert.equal(iris.action, null);
+  assert.equal(iris.autonomy, true);
+  step(world, 120);
 });

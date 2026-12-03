@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureWorld } from '../src/sim/fixtures.js';
 import { step, objectsOn, interactionsFor, enqueue, moodOf, SIM, itemOf } from '../src/sim/index.js';
-import { chooseAction, scoreOptions } from '../src/sim/autonomy.js';
-import { startFire } from '../src/sim/interactions.js';
-import { isKind } from '../src/sim/objects.js';
+import { chooseAction, scoreOptions } from '../vendor/world_builder/engine/household/autonomy.js';
+import { startFire } from '../src/game/interactions.js';
+import { isKind } from '../vendor/world_builder/engine/household/objects.js';
 
 const objOf = (world, item) => objectsOn(world, 'lot_good').find((o) => o.item === item);
 const fill = (nb, v = 95) => { for (const k of Object.keys(nb.needs)) nb.needs[k] = v; };

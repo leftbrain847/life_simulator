@@ -28,7 +28,7 @@ test('furniture: defaults where they stand, or what the sim says', () => {
   const told = itemFor({ action: { anim: 'eat', spot: { seat: 0.4, front: { ahead: 0.5, top: 0.7 } } } }, tr, behaviourOf('eat'));
   assert.equal(told.sit, 0.4); assert.deepEqual(told.front, { ahead: 0.5, top: 0.7 });
   const bed = itemFor({ action: { anim: 'sleep' } }, tr, behaviourOf('sleep'));
-  assert.deepEqual(bed.bed, { x: 1, z: 2, top: BEHAVIOURS.furniture.bed.top, head: 0.5 });
+  assert.deepEqual(bed.bed, { x: 1, z: 2, top: BEHAVIOURS.furniture.bed.top, head: 0.5 + Math.PI }); // the sim faces a sleeper toward the bed's foot
   const named = itemFor({ action: { anim: 'sleep', spot: { bed: { x: 4, z: 5, head: 1 } } } }, tr, behaviourOf('sleep'));
   assert.deepEqual(named.bed, { x: 4, z: 5, top: BEHAVIOURS.furniture.bed.top, head: 1 });
   assert.equal(itemFor(n, tr, behaviourOf('walk')).gait, 1);

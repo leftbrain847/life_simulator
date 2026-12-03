@@ -1,4 +1,9 @@
 // Life: birthdays and life stages, pregnancy and babies, moving in, and (gently) passing away.
+// Why this is not engine/life.js: that one is Boomtown's generations. It works in yearly numeric ages, random
+// births for any couple and deaths past a span drawn at birth, and it reaches into the mold's city (places, bosses,
+// the mayor, movements, the possessed person, lens.text). Here ages are stages counted in days, babies come only
+// from a pair's choice, and passing away can be turned off. Sharing one would mean changing life.js's internals and
+// the order of its rng draws, which changes Boomtown's histories. So the two stay separate on purpose.
 import { stageText } from './text.js';
 import { SIM, AGES } from './config.js';
 import { DAY } from './clock.js';
@@ -11,7 +16,7 @@ import { spotsOf, spotPoint, nearestOpen, spotFacing } from './grid.js';
 import { retire } from './careers.js';
 import { endAction } from './actions.js';
 import { rollWants } from './wants.js';
-import { TRAIT_IDS, traitsCompatible } from '../content/traits.js';
+import { TRAIT_IDS, traitsCompatible } from './game.js';
 import { babySleep } from './interactions.js';
 
 const NEXT = { baby: 'child', child: 'teen', teen: 'adult', adult: 'elder' };

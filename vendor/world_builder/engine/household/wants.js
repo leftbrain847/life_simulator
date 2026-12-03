@@ -1,12 +1,13 @@
 // Wants (three small wishes at a time), aspiration milestones, the lifetime wish and reward points.
 import { SIM } from './config.js';
-import { ASPIRATIONS, WANTS, TRAIT_WANTS, REWARDS } from '../content/aspirations.js';
+import { ASPIRATIONS, WANTS, TRAIT_WANTS, REWARDS, GAME } from './game.js';
 import { rand } from './rng.js';
 import { emit, fullName, earn } from './world.js';
 import { addMoodlet } from './mood.js';
 import { friendCount, labelsOf } from './relationships.js';
 
-const SKILL_OF = { skill_cooking: 'cooking', skill_logic: 'logic', skill_charisma: 'charisma', skill_creativity: 'creativity', skill_body: 'body' };
+// a want template with skill: '<id>' asks for the next level of that skill ({level} in its text)
+const SKILL_OF = new Proxy({}, { get: (_, id) => WANTS[id]?.skill });
 
 function wantAllowed(world, nb, id) {
   const w = WANTS[id];
@@ -40,7 +41,7 @@ export function rollWants(world, nb) {
   const asp = ASPIRATIONS[nb.aspiration];
   const pool = [...(asp?.wants || [])];
   for (const t of nb.traits) for (const w of TRAIT_WANTS[t] || []) pool.push(w);
-  pool.push('chat', 'watch_tv', 'take_shower', 'skill_any');
+  pool.push(...GAME.commonWants); // wants anyone can roll
   let guard = 0;
   while (nb.wants.length < SIM.wants.slots && guard++ < 40) {
     const id = pool[Math.floor(rand(world) * pool.length)];
@@ -135,9 +136,9 @@ export function aspirationOf(world, nid) {
 export function buyReward(world, nid, rid) {
   const nb = world.neighbors[nid];
   const r = REWARDS[rid];
-  if (!nb || !r) return { ok: false, reason: 'Unknown reward' };
-  if (r.perk && nb.perks.includes(rid)) return { ok: false, reason: 'Already has it' };
-  if (nb.points < r.cost) return { ok: false, reason: 'Not enough points' };
+  if (!nb || !r) return { ok: false, reason: 'unknown_reward' };
+  if (r.perk && nb.perks.includes(rid)) return { ok: false, reason: 'have_it' };
+  if (nb.points < r.cost) return { ok: false, reason: 'need_points' };
   nb.points -= r.cost;
   if (r.perk) nb.perks.push(rid);
   if (r.gift?.funds) earn(world, nb.household, r.gift.funds, null);

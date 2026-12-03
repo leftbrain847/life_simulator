@@ -13,6 +13,8 @@ export const BEHAVIOURS = {
     seat: 0.46, toilet: 0.42, sofa: 0.44,
     table: { ahead: 0.38, top: 0.74 }, counter: { ahead: 0.3, top: 0.9 }, easel: { ahead: 0.5, top: 1.2 },
     bed: { top: 0.55 }, bath: { top: 0.14 },
+    // the sim faces someone lying the way the bed faces (toward its foot); the head lies this far round from that (rad)
+    headFromFacing: Math.PI,
   },
   // anim word -> clip (idle | walk | run | talk), layers in order, head (look: partner | down | ahead), prop in hand,
   // and which furniture the layers need (seat, front, bed). Layers from body_pose.js unless marked new (poses.js).
@@ -41,7 +43,7 @@ export const BEHAVIOURS = {
     kiss: { clip: 'idle', layers: ['kiss'], look: 'partner' }, // new
     cry: { clip: 'idle', layers: ['cry'] }, // new
     think: { clip: 'idle', layers: ['think'], look: 'away' }, // new
-    shower: { clip: 'idle', layers: ['scrub'] }, // new
+    shower: { clip: 'idle', layers: ['scrub'], stand: 'in' }, // new; stand: inside the fixture (a tub's lie spot)
     dance: { clip: 'idle', layers: ['dance'], look: 'partner' }, // new
     exercise: { clip: 'idle', layers: ['jacks'] }, // new
     paint: { clip: 'idle', layers: ['paint'], look: 'ahead', prop: 'brush', front: 'easel' }, // new
@@ -77,8 +79,8 @@ export function itemFor(n, tr, body, o = {}, B = BEHAVIOURS) {
   if (body.front) { const f = spot.front && num(spot.front.ahead) && num(spot.front.top) ? spot.front : F[body.front]; it.front = { ahead: f.ahead, top: f.top }; }
   if (body.bed) {
     const b = spot.bed && num(spot.bed.x) && num(spot.bed.z) ? spot.bed : null;
-    it.bed = b ? { x: b.x, z: b.z, top: num(b.top) ? b.top : F[body.bed].top, head: num(b.head) ? b.head : tr.yaw }
-      : { x: tr.x, z: tr.z, top: F[body.bed].top, head: tr.yaw }; // lying where they stand, head the way they face
+    it.bed = b ? { x: b.x, z: b.z, top: num(b.top) ? b.top : F[body.bed].top, head: num(b.head) ? b.head : tr.yaw + (F.headFromFacing ?? 0) }
+      : { x: tr.x, z: tr.z, top: F[body.bed].top, head: tr.yaw + (F.headFromFacing ?? 0) }; // lying where they are, feet the way they face
   }
   return it;
 }

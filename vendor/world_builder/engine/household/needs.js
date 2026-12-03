@@ -3,7 +3,7 @@ import { needText } from './text.js';
 import { SIM, NEEDS } from './config.js';
 import { clamp } from './util.js';
 import { itemOf, objectsOn, traitsOf, traitFlag } from './world.js';
-import { REWARDS } from '../content/aspirations.js';
+import { REWARDS, GAME } from './game.js';
 import { gridFor, centerOf } from './grid.js';
 import { hourOf } from './clock.js';
 
@@ -90,11 +90,9 @@ export function roomScores(world, lotId, level = 0) {
     const s = o.state || {};
     if (o.item === 'puddle') mess[r] += O.puddleRoomPenalty;
     if ((s.dirt || 0) > O.dirtyAt) mess[r] += O.messRoomPenalty;
-    if (s.dishes) mess[r] += O.messRoomPenalty * Math.min(3, s.dishes);
-    if ((s.trash || 0) >= O.trashCapacity) mess[r] += O.messRoomPenalty * 1.5;
     if (s.broken) mess[r] += O.brokenRoomPenalty;
-    if (s.fire) mess[r] += 40;
-    if (s.meal && world.t - s.meal.t > SIM.cooking.mealSpoilsAfter) mess[r] += O.messRoomPenalty;
+    if (s.fire) mess[r] += O.fireRoomPenalty;
+    if (GAME.messOf) mess[r] += GAME.messOf(world, o, item) || 0; // the game's own kinds of mess
   }
   const scores = grid.rooms.map((room, i) => {
     const R = SIM.room;
@@ -110,9 +108,9 @@ export function roomTargetFor(world, nb) {
   if (!nb.at || !world.lots[nb.at]) return nb.needs.room;
   const grid = gridFor(world, nb.at, nb.pos.level || 0);
   const tx = Math.floor(nb.pos.x), tz = Math.floor(nb.pos.z);
-  if (tx < 0 || tz < 0 || tx >= grid.w || tz >= grid.d) return 55;
+  if (tx < 0 || tz < 0 || tx >= grid.w || tz >= grid.d) return SIM.room.outdoorBase;
   const s = roomScores(world, nb.at, nb.pos.level || 0)[grid.room[tz * grid.w + tx]];
-  if (!s) return 55;
+  if (!s) return SIM.room.outdoorBase;
   let messMul = 1;
   for (const t of traitsOf(nb)) messMul *= t.mess ?? 1;
   return clamp(s.base - s.mess * messMul, 0, 100);
