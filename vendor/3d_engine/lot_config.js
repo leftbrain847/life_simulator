@@ -1,6 +1,6 @@
 // Engine defaults for the lot model (walls, openings, floors, rooms, walking, costs). Pure data: no three, no DOM.
 // Game-agnostic: no prices, material tables or room vocabulary live here. A game calls configureLot({...}) once at
-// boot to set its costs, prices, material ids and room rules (see src/lot/game_config.js for this game's).
+// boot to set its costs, prices, material ids and room rules (a kit can carry these as its `lot` slice, e.g. kits/modern/finishes.js).
 // Units: 1 tile = 1 metre.
 
 export const LOT = {

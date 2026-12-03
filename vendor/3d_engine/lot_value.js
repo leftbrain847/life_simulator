@@ -1,6 +1,6 @@
 // Prices: what an edit costs and what a lot is worth. Pure.
-import { LOT } from './config.js';
-import { wallUnits, itemOf, listObjects, wallLen } from './geom.js';
+import { LOT } from './lot_config.js';
+import { wallUnits, itemOf, listObjects, wallLen } from './lot_geom.js';
 
 const wallPrice = (m) => LOT.prices.wall[m] || 0;
 const floorPrice = (m) => LOT.prices.floor[m] || 0;

@@ -1,5 +1,5 @@
 // Geometry helpers for the lot model: wall segments, wall units, footprints, spots. Pure.
-import { LOT } from './config.js';
+import { LOT } from './lot_config.js';
 
 export const EPS = 1e-6;
 export const SQRT2 = Math.SQRT2;
@@ -190,13 +190,18 @@ export const rectsOverlap = (a, b) => a.x0 < b.x1 - EPS && b.x0 < a.x1 - EPS && 
 export const tileKey = (x, z) => `${x},${z}`;
 export const parseKey = (k) => k.split(',').map(Number);
 
-/** Which layer an object occupies: floor objects collide with each other; rugs, wall, surface and ceiling items only within their layer. */
+/**
+ * Which layer an object occupies: floor objects collide with each other; rugs, wall, surface and ceiling items only
+ * within their layer. Catalog flags (wallMounted, onSurface, rug, ceiling: true) are read first; tags 'rug' and
+ * 'ceiling' still work for catalogs that use tags.
+ */
 export function layerOf(item) {
   const tags = tagsOf(item);
   if (item.wallMounted) return 'wall';
   if (item.onSurface) return 'surface';
-  if (tags.has('rug')) return 'rug';
-  if (tags.has('ceiling')) return 'ceiling';
+  if (item.rug || tags.has('rug')) return 'rug';
+  if (item.ceiling || tags.has('ceiling')) return 'ceiling';
   return 'floor';
 }
-export const isSurface = (item) => tagsOf(item).has('surface') || item.category === 'surfaces';
+/** Can things stand on it? The catalog flag isSurface wins when set (true or false); else the 'surface' tag or category 'surfaces'. */
+export const isSurface = (item) => (typeof item.isSurface === 'boolean' ? item.isSurface : tagsOf(item).has('surface') || item.category === 'surfaces');

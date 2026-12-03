@@ -1,9 +1,9 @@
 // Roof generation: cover every room tile that has no floor above it. The covered area is split into rectangles
 // (largest first); each rectangle gets a gable, hip or flat roof. Wings that touch a bigger rectangle run their
 // ridge into it so L and T plans read as cross gables. Pure: the renderer turns the plan into meshes.
-import { LOT } from './config.js';
-import { tileKey } from './geom.js';
-import { rooms } from './rooms.js';
+import { LOT } from './lot_config.js';
+import { tileKey } from './lot_geom.js';
+import { rooms } from './lot_rooms.js';
 
 /** Largest axis-aligned rectangle of tiles in a set (histogram method). */
 function largestRect(set, w, d) {

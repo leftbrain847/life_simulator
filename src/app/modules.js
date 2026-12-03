@@ -10,7 +10,6 @@ import * as stubPeople from './_stubs/people.js';
 import * as stubCreator from './_stubs/creator.js';
 import * as stubBuild from './_stubs/build.js';
 import * as stubBuy from './_stubs/buy.js';
-import { lotCatalog } from './catalog_bridge.js';
 
 const real = {
   sim: import.meta.glob('../sim/index.js', { eager: true }),
@@ -51,8 +50,8 @@ export const buildMode = pick('build', stubBuild);
 export const buyMode = pick('buy', stubBuy);
 
 // the lot model resolves furniture footprints and layers from the real catalog (ids it lacks fall back to its own
-// stub); lotCatalog adds the layer tags it reads (see catalog_bridge.js)
-lotApi.useGameCatalog?.(lotCatalog(catalogById));
+// stub); it reads the catalog's layer flags (ceiling, isSurface) itself
+lotApi.useGameCatalog?.(catalogById);
 
 const materialsMod = pick('materials', {});
 const materialLibs = {};

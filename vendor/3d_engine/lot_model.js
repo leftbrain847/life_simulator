@@ -1,13 +1,13 @@
 // The lot model: walls, openings, floors, stairs, roof. Every edit is PURE: it returns a new Lot and never mutates the
 // one it was given, so undo/redo is "keep the previous Lot" (see src/ui/build.js). Invalid edits throw LotError
 // (reason is a short player-facing sentence); the matching check*() returns { ok, reason } without throwing.
-import { LOT } from './config.js';
+import { LOT } from './lot_config.js';
 
 const knownMat = (kind, id) => !LOT.materials[kind] || LOT.materials[kind].includes(id);
 import {
   EPS, LotError, canonical, wallShapeError, unitsOf, wallUnits, unitMap, wallLen, wallDir, openingSpec, openingSpan,
   tileKey, itemOf, footprintRect, localToWorld as localToWorldPure,
-} from './geom.js';
+} from './lot_geom.js';
 
 const clone = (o) => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
 const emptyLevel = () => ({ walls: [], openings: [], floors: {}, stairs: [] });
