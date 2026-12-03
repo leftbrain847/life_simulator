@@ -49,7 +49,7 @@ const APPLIANCE = ['#eeeeec', '#2a2c30', '#c8ccd0'];
 const APPLIANCE_LUX = ['#c8ccd0', '#2a2c30', '#e9e4da', '#3f5b4f'];
 const CERAMIC = ['#f4f4f2', '#2c2f33', '#dfe6e3'];
 const METAL = ['#2b2b2b', '#c8b48a', '#e9e9e9'];
-const BEDDING = ['#e8e4dc', '#9fb3c8', '#c98f7a', '#7e9278', '#3c4656'];
+const BEDDING = ['#9fb3c8', '#e8e4dc', '#c98f7a', '#7e9278', '#3c4656'];
 const PLANT = ['#d9d2c5', '#2f3437', '#b8643c'];
 const RUG = ['#c9b79c', '#7d8fa3', '#a65d4e', '#5e7158', '#e8e2d6'];
 const ART = ['#e07a5f', '#3d5a80', '#81b29a', '#f2cc8f'];
@@ -126,7 +126,7 @@ const ITEMS = [
     description: 'Deep cushions and wide arms. Reading glasses not included.' }),
   item({ id: 'chair_lounge_deluxe', family: 'chair_lounge', tier: 3, name: 'Hollis Wingback Lounger', category: 'seating', room: ['living', 'study'], price: 1100, height: 1.05,
     ads: { comfort: 45 }, comfort: 9, environment: 4, interactions: ['sit'], spots: sit1(0.42, 0.55), colors: FABRIC_RICH, isSeat: true, seatHeight: 0.42, tags: ['chair', 'chair_lounge'],
-    description: 'Velvet wings that hug you back. Comes with a matching ottoman.' }),
+    description: 'Velvet wings that hug you back, on turned walnut feet.' }),
   item({ id: 'loveseat', family: 'sofa', tier: 2, name: 'Duet Loveseat', category: 'seating', room: ['living', 'bedroom'], price: 620, footprint: [2, 1], height: 0.82,
     ads: { comfort: 35, energy: 6 }, comfort: 7, environment: 2, interactions: ['sit', 'nap'], spots: seatRow(2, 0.55, 0.43), colors: FABRIC_RICH, isSeat: true, seatHeight: 0.43, tags: ['sofa', 'seat'],
     description: 'Two seats, rounded arms, a little bit of romance.' }),
@@ -204,7 +204,7 @@ const ITEMS = [
     interactions: ['sleep', 'nap', 'relax_in_bed'],
     spots: [{ id: 'lie_low', x: 0.5, z: 1.1, face: 0, kind: 'lie', y: 0.42 }, { id: 'lie_high', x: 0.5, z: 1.1, face: 0, kind: 'lie', y: 1.42 }, side(1, 2, 'left', 1.1), side(1, 2, 'right', 1.1)],
     colors: KIDS, tags: ['bed', 'bunk'], description: 'Two beds, one ladder, endless arguments about the top.' }),
-  item({ id: 'crib', family: 'crib', tier: 1, name: 'Hushaby Crib', category: 'kids', room: ['kids', 'bedroom'], price: 280, height: 0.95,
+  item({ id: 'crib', family: 'crib', tier: 1, name: 'Hushaby Crib', category: 'kids', room: ['kids', 'bedroom'], price: 280, height: 1.3,
     environment: 2, interactions: ['put_baby_to_sleep'], spots: [front(1, 1)], colors: ['#f2efe9', '#c49a6c', '#9ccf8a'], tags: ['crib'],
     description: 'Rounded rails and a mobile of little clouds.' }),
 
@@ -235,7 +235,7 @@ const ITEMS = [
   item({ id: 'toilet_basic', family: 'toilet', tier: 1, name: 'Flushright Toilet', category: 'plumbing', room: ['bathroom'], price: 300, height: 0.8,
     ads: { bladder: 70 }, comfort: 2, interactions: ['use_toilet'], spots: [{ id: 'seat', x: 0.5, z: 0.6, face: 0, kind: 'sit', y: 0.42 }, front(1, 1)], colors: CERAMIC, breaks: true, isSeat: true, seatHeight: 0.42, tags: ['toilet'],
     description: 'Dependable, quiet and very white.' }),
-  item({ id: 'toilet_deluxe', family: 'toilet', tier: 3, name: 'Throneline Wall Toilet', category: 'plumbing', room: ['bathroom'], price: 1200, height: 0.8,
+  item({ id: 'toilet_deluxe', family: 'toilet', tier: 3, name: 'Throneline Wall Toilet', category: 'plumbing', room: ['bathroom'], price: 1200, height: 1.1,
     ads: { bladder: 80, comfort: 8 }, comfort: 5, environment: 2, interactions: ['use_toilet'], spots: [{ id: 'seat', x: 0.5, z: 0.6, face: 0, kind: 'sit', y: 0.42 }, front(1, 1)], colors: CERAMIC, breaks: true, isSeat: true, seatHeight: 0.42, tags: ['toilet'],
     description: 'Wall hung, soft close and a heated seat. Pure luxury.' }),
   item({ id: 'sink_kitchen', family: 'sink_kitchen', tier: 1, name: 'Rinseright Kitchen Sink', category: 'plumbing', room: ['kitchen'], price: 280, height: 1.15,
@@ -299,7 +299,7 @@ const ITEMS = [
   item({ id: 'lamp_floor', family: 'lamp', tier: 1, name: 'Tallboy Floor Lamp', category: 'lighting', room: ['living', 'bedroom', 'study'], price: 110, height: 1.6,
     environment: 3, colors: ['#e9e4da', '#2b2b2b', '#c98f7a'], light: { intensity: 1.4, distance: 5, color: '#ffd9a8', y: 1.45 }, tags: ['lamp'],
     description: 'A drum shade on a slim pole. Reads well with books.' }),
-  item({ id: 'lamp_floor_arc', family: 'lamp', tier: 3, name: 'Swoop Arc Lamp', category: 'lighting', room: ['living'], price: 480, height: 2.0,
+  item({ id: 'lamp_floor_arc', family: 'lamp', tier: 3, name: 'Swoop Arc Lamp', category: 'lighting', room: ['living'], price: 480, height: 2.0, overhang: true,
     environment: 5, colors: ['#e9e9e9', '#c8b48a', '#2b2b2b'], light: { intensity: 1.6, distance: 5.5, color: '#ffe2b8', y: 1.7, x: 0.95 }, tags: ['lamp'],
     description: 'A marble base and a steel arc that leans over the sofa.' }),
   item({ id: 'ceiling_light', family: 'ceiling_light', tier: 1, name: 'Halo Ceiling Light', category: 'lighting', room: [], price: 80, height: 0.15,
@@ -352,8 +352,8 @@ const ITEMS = [
     environment: 6, colors: ['#c8b48a', '#2b2b2b', '#e9e9e9'], tags: ['sculpture'], description: 'A polished ribbon of metal on a plinth. Very conversational.' }),
   item({ id: 'aquarium', family: 'aquarium', tier: 3, name: 'Reefside Aquarium', category: 'decor', room: ['living', 'study'], price: 950, footprint: [2, 1], height: 1.35,
     ads: { fun: 8 }, environment: 6, colors: ['#2a2c30', '#f2efe9', '#8a5a3b'], breaks: true, tags: ['aquarium'], description: 'A glowing tank of plants and a few very busy fish.' }),
-  item({ id: 'curtains', family: 'curtains', tier: 1, name: 'Drift Linen Curtains', category: 'decor', room: [], price: 80, height: 2.3,
-    environment: 2, colors: ['#e8e4dc', '#9fb3c8', '#7e9278', '#c98f7a'], wallMounted: true, mountHeight: 1.2, tags: ['curtains'], description: 'Floor-length linen on a slim black rod. Hang beside a window.' }),
+  item({ id: 'curtains', family: 'curtains', tier: 1, name: 'Drift Linen Curtains', category: 'decor', room: [], price: 80, footprint: [2, 1], height: 2.3,
+    environment: 2, colors: ['#e8e4dc', '#9fb3c8', '#7e9278', '#c98f7a'], wallMounted: true, mountHeight: 1.2, tags: ['curtains'], description: 'Floor-length linen on a slim black rod. Hang over a window.' }),
 
   // ===================== hobbies =====================
   item({ id: 'easel', family: 'easel', tier: 1, name: 'Brushwork Easel', category: 'hobbies', room: ['study', 'living', 'kids'], price: 300, height: 1.7,
@@ -363,7 +363,7 @@ const ITEMS = [
     ads: { fun: 28 }, environment: 1, interactions: ['play_instrument'], spots: [front(1, 1)], colors: ['#c49a6c', '#1d1f22', '#a14d3a'], tags: ['guitar', 'instrument'],
     description: 'Comes on a stand. Wonderwall is optional.' }),
   item({ id: 'piano', family: 'piano', tier: 3, name: 'Maestro Upright Piano', category: 'hobbies', room: ['living', 'study'], price: 3000, footprint: [2, 1], height: 1.25,
-    ads: { fun: 35 }, environment: 5, interactions: ['play_instrument'], spots: [{ id: 'bench', x: 1, z: 1.25, face: 2, kind: 'sit', y: 0.5 }], colors: ['#1d1f22', '#f4f1ea', '#5c3a26'], tags: ['piano', 'instrument'],
+    ads: { fun: 35 }, environment: 5, interactions: ['play_instrument'], spots: [{ id: 'bench', x: 1, z: 0.8, face: 2, kind: 'sit', y: 0.48 }], colors: ['#1d1f22', '#f4f1ea', '#5c3a26'], tags: ['piano', 'instrument'],
     description: 'Gloss lacquer, 88 keys and a matching bench.' }),
   item({ id: 'chess_table', family: 'chess_table', tier: 2, name: 'Gambit Chess Table', category: 'hobbies', room: ['living', 'study', 'outdoor'], price: 500, height: 0.75,
     ads: { fun: 25, social: 8 }, environment: 2, interactions: ['play_chess'],

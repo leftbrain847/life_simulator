@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Neighborhood: furniture showroom</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #e9e5de; font: 13px system-ui, -apple-system, Segoe UI, sans-serif; overflow: hidden; }
+    #view { position: fixed; inset: 0; }
+    #bar { position: fixed; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 5; }
+    #bar button { border: 0; border-radius: 999px; padding: 8px 12px; background: rgba(255,255,255,.85); cursor: pointer; }
+    #bar button.on { background: #2f5d62; color: #fff; }
+    .tag { position: absolute; transform: translate(-50%, 0); font-size: 11px; color: #2a2a2a; background: rgba(255,255,255,.8); padding: 2px 6px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+    #stats { position: fixed; bottom: 8px; left: 8px; background: rgba(0,0,0,.55); color: #fff; padding: 4px 8px; border-radius: 6px; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div id="view"></div>
+  <div id="bar"></div>
+  <div id="stats"></div>
+  <script type="module" src="./preview_furniture.js"></script>
+</body>
+</html>
