@@ -20,9 +20,9 @@ await page.mouse.click(pt.x, pt.y); await page.waitForTimeout(700); await shot('
 if (await page.$('.nb-pie-item')) { await page.click('.nb-pie-item >> nth=2'); await page.waitForTimeout(500); }
 await shot('5_queued');
 for (const t of ['mood', 'skills', 'career', 'friends', 'goals']) { await page.evaluate((t) => document.querySelector(`[data-tab=${t}]`).click(), t); await page.waitForTimeout(250); await shot(`6_tab_${t}`); }
-await step(() => page.click('[data-mode=buy]')); await page.waitForTimeout(800); await shot('7_buy');
-await step(() => page.click('[data-mode=build]', { timeout: 3000 })); await page.waitForTimeout(800); await shot('8_build');
-await step(() => page.click('[data-mode=live]', { timeout: 3000 })); await page.waitForTimeout(300);
-await page.click('[data-a=walls]'); await page.waitForTimeout(400); await page.click('[data-a=walls]'); await page.waitForTimeout(700); await shot('9_walls_down');
+await page.evaluate(() => document.querySelector('[data-mode=buy]').click()); await page.waitForTimeout(800); await shot('7_buy');
+await page.evaluate(() => document.querySelector('[data-mode=build]').click()); await page.waitForTimeout(800); await shot('8_build');
+await page.evaluate(() => document.querySelector('[data-mode=live]').click()); await page.waitForTimeout(800);
+await page.evaluate(() => { document.querySelector('[data-a=walls]').click(); document.querySelector('[data-a=walls]').click(); }); await page.waitForTimeout(700); await shot('9_walls_down');
 console.log(logs.join('\n'));
 await browser.close();

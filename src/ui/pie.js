@@ -1,7 +1,7 @@
 // The pie menu: interactions in a ring round the tap, the target in the hub. Pages of LIVE.ui.piePage with a
 // "More" item. Keyboard: arrows move, Enter picks, Esc closes. Pure layout in pieLayout() (tested).
 import { el, esc } from './dom.js';
-import { icon, actionIcon } from './icons.js';
+import { icon, actionIcon, hasIcon } from './icons.js';
 import { LIVE } from '../app/config.js';
 
 /**
@@ -21,7 +21,10 @@ export function pieLayout(n, cx, cy, r, w, h, m = 70, itemW = 150) {
   return { cx: x, cy: y, items };
 }
 
-/** Open a pie. opts: { x, y, title, hubHtml, items: [{ id, label, disabled? }], onPick(id), onClose() } */
+/**
+ * Open a pie. opts: { x, y, title, hubHtml, items, onPick(id, item), onClose() }. Items take the sim's shape
+ * ({ id, label, disabled? }) or 3d_engine verbs.js menuFor() entries ({ id, label, icon, far, data }).
+ */
 export function openPie(host, opts) {
   const root = el('div', 'nb-pie');
   const per = LIVE.ui.piePage, phone = innerWidth < 700;
@@ -37,7 +40,7 @@ export function openPie(host, opts) {
       <button class="nb-pie-hub" data-a="close" aria-label="Close">${opts.hubHtml || icon('close')}</button>
       ${opts.title ? `<div class="nb-pie-name">${esc(opts.title)}</div>` : ''}</div>
       ${list.map((it, i) => `<button class="nb-pie-item ${it.disabled ? 'dis' : ''} ${it.more ? 'more' : ''}" data-i="${i}" style="left:${L.items[i].x}px;top:${L.items[i].y}px;--fx:${-L.items[i].dx}px;--fy:${-L.items[i].dy}px;animation-delay:${i * 22}ms" ${it.disabled ? `title="${esc(it.disabled)}"` : ''}>
-        <span class="pi">${icon(it.more ? 'more' : it.icon || actionIcon({ interaction: it.id }))}</span><span>${esc(it.label)}${it.disabled ? `<br><small>${esc(typeof it.disabled === 'string' ? it.disabled : '')}</small>` : ''}</span></button>`).join('')}`;
+        <span class="pi">${icon(it.more ? 'more' : hasIcon(it.icon) ? it.icon : actionIcon({ interaction: it.id }))}</span><span>${esc(it.label)}${it.far ? ' <small>· walk there</small>' : ''}${it.disabled ? `<br><small>${esc(typeof it.disabled === 'string' ? it.disabled : '')}</small>` : ''}</span></button>`).join('')}`;
     root._list = list;
   };
   const close = () => { root.remove(); removeEventListener('keydown', key); opts.onClose?.(); };
@@ -45,7 +48,7 @@ export function openPie(host, opts) {
     const it = root._list[i]; if (!it) return;
     if (it.more) { page = (page + 1) % pages.length; focus = -1; draw(); return; }
     if (it.disabled) return;
-    root.remove(); removeEventListener('keydown', key); opts.onPick(it.id);
+    root.remove(); removeEventListener('keydown', key); opts.onPick(it.id, it);
   };
   const key = (e) => {
     const n = root._list.length;

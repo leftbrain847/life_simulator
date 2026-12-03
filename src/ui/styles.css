@@ -134,6 +134,13 @@ input[type=range].nb-range { width: 100%; accent-color: var(--coral); min-height
 .nb-speed button[data-speed="0"].on { background: var(--coral); }
 .nb-paused-banner { position: absolute; top: calc(64px + var(--sat)); left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: var(--coral); color: #fff; font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; box-shadow: var(--shadow); pointer-events: none; }
 
+/* first-day coach */
+.nb-coach { position: absolute; top: calc(64px + var(--sat)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 8px; max-width: min(520px, calc(100% - 20px)); font-weight: 700; font-size: 14px; animation: nb-pop .3s ease-out; }
+.nb-coach .cstep { flex: none; font-size: 11px; font-weight: 900; color: #fff; background: var(--mint); border-radius: 999px; padding: 4px 8px; }
+.nb-coach .ctext { flex: 1; }
+.nb-coach button { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--paper2); display: grid; place-items: center; cursor: pointer; }
+.nb-coach button .nb-ic { width: 14px; height: 14px; }
+.nb-hud:not(.nb-hidden) .nb-coach ~ .nb-paused-banner { top: calc(112px + var(--sat)); }
 /* toasts */
 .nb-toasts { position: absolute; top: calc(64px + var(--sat)); right: calc(10px + var(--sar)); width: min(340px, calc(100% - 20px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .nb-toast { pointer-events: auto; display: flex; gap: 10px; align-items: center; padding: 10px 12px; font-size: 14px; font-weight: 600; animation: nb-toast-in .3s cubic-bezier(.2, 1.3, .4, 1); }
@@ -321,6 +328,7 @@ input[type=range].nb-range { width: 100%; accent-color: var(--coral); min-height
   .nb-toasts { top: auto; bottom: calc(var(--sheet-h, 120px) + 90px); left: 10px; right: 10px; width: auto; }
   .nb-modehost { bottom: calc(64px + var(--sab)); left: 6px; right: 6px; }
   .nb-paused-banner { top: calc(60px + var(--sat)); }
+  .nb-coach { top: calc(58px + var(--sat)); font-size: 13px; width: calc(100% - 20px); }
   .nb-hud.mode-build .nb-sheet, .nb-hud.mode-buy .nb-sheet { display: none; }
 }
 @media (max-width: 380px) { .nb-clock .d { display: none; } }

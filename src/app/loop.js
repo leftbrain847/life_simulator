@@ -46,3 +46,13 @@ export function interpolated(neighbors, ids, prev, alpha, maxJump = 3) {
   }
   return out;
 }
+
+/**
+ * Game minutes to run when the player comes back to a hidden tab (pattern from world_builder web/away.js): nothing for
+ * short breaks, slower than live play, never more than a cap. speedRate: game minutes per real second at the speed
+ * they left it on (0 = paused: nothing passes).
+ */
+export function awayMinutes(secs, speedRate, A = LIVE.away) {
+  if (!(secs >= A.minSeconds) || !(speedRate > 0)) return 0;
+  return Math.min(Math.floor(secs * speedRate * A.rate), A.maxMinutes);
+}

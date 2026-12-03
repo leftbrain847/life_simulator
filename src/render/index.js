@@ -65,7 +65,8 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
   const ghostPad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: LIVE.render.ghost.ok, transparent: true, opacity: 0.35, depthWrite: false }));
   ghostPad.rotation.x = -Math.PI / 2; ghostRoot.add(ghostPad); ghostRoot.visible = false;
 
-  const picker = createPicker({ camera, canvas, getPeople: () => people, getObjects: () => new Map([...objects].map(([id, o]) => [id, o.group])), levelHeight: LEVEL_H });
+  const picker = createPicker({ camera, canvas, getPeople: () => people, getObjects: () => new Map([...objects].map(([id, o]) => [id, o.group])), getColumns: () => columns, levelHeight: LEVEL_H });
+  let columns = []; // neighbors as tap columns (engine pickColumn) for people modules without pickNeighbor
 
   function resolveQuality(name, dev) { const k = name === 'auto' ? (dev === 'phone' ? 'medium' : 'high') : name; return { name: k, ...LIVE.render.quality[k] }; }
   function makePost() {
@@ -226,6 +227,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       lotView?.update?.(camera);
       if (lotView?.setNight) lotView.setNight(s.night);
       if (world.objects && lot) syncObjects(Object.values(world.objects).filter((o) => o.lot === lot.id));
+      columns = Object.values(world.neighbors || {}).filter((n) => n.pos && !n.away && n.lot === lot?.id).map((n) => ({ id: n.id, x: n.pos.x, y: (n.pos.level || 0) * LEVEL_H, z: n.pos.z, height: n.age === 'child' ? 1.2 : 1.75 }));
       try { people.sync(world, dt); } catch (err) { if (!view._warned) { console.warn('people.sync', err); view._warned = true; } }
       placeLamps(s.night);
       // selection ring

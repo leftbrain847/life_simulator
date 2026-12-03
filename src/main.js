@@ -5,7 +5,8 @@ import './ui/styles.css';
 import { CONFIG } from './config.js';
 import { LIVE } from './app/config.js';
 import * as M from './app/modules.js';
-import { createClock, snapshotPositions, interpolated } from './app/loop.js';
+import { createClock, snapshotPositions, interpolated, awayMinutes } from './app/loop.js';
+import { coachState } from './app/coach.js';
 import { createSaves, memoryStorage, loadSettings, saveSettings } from './app/saves.js';
 import { newGame, planOf, moveInNew, onLot, objectsOn, spend, refund, saveMeta } from './app/game.js';
 import { createSound } from './app/sound.js';
@@ -115,6 +116,8 @@ function enterLive(hid, fresh = false) {
   for (const e of w.events) G.seen.add(e); // old news stays in the log only
   G.mode = 'live'; if (!w.speed) w.speed = 1;
   G.autosaveAt = performance.now() + LIVE.loop.autosaveMinutes * 60000;
+  if (!PHONE && innerWidth > 700) (G.app.coach ||= {}).needs = true; // the panel is always open on big screens
+  coach();
   if (fresh) { G.hud.toast({ text: `Welcome home, ${hh.name} household!`, kind: 'want' }); saveTo('auto', true); }
   startLive();
 }
@@ -126,8 +129,15 @@ function hudCtx() {
     walls: () => G.view.walls, setWalls: (m) => G.view.setWalls(m), level: () => G.view.level, setLevel: (n) => G.view.setLevel(n),
     levels: () => Math.max(1, G.world.lots[G.app.active.lot]?.levels?.length || 1),
     focusSelected: () => G.selected && G.view.focus(G.selected), cancel: (id, i) => { M.sim.cancel(G.world, id, i); sound.click('tap'); },
-    openOptions: showOptions, click: () => sound.click('tap'),
+    openOptions: showOptions, click: () => sound.click('tap'), coach,
   };
+}
+
+function coach(flag) {
+  if (!G.app) return;
+  const f = (G.app.coach ||= {});
+  if (flag && !f[flag]) { f[flag] = true; if (flag !== 'dismissed' && !coachState(f).next) G.hud?.toast({ text: 'You know the basics. Enjoy the neighborhood!', kind: 'want' }); }
+  G.hud?.setCoach(coachState(f));
 }
 
 function select(id, focus = true) {
@@ -141,7 +151,7 @@ function setSpeed(s) {
   if (!G.world) return;
   if (G.mode !== 'live' && s > 0) setMode('live');
   if (G.world.speed) G.lastSpeed = G.world.speed;
-  G.world.speed = s; sound.setPaused(s === 0); G.hud?.refresh();
+  G.world.speed = s; sound.setPaused(s === 0); if (s > 1) coach('speed'); G.hud?.refresh();
 }
 
 function setMode(m) {
@@ -150,6 +160,7 @@ function setMode(m) {
   if (G.mode === 'live' && m !== 'live') { G.speedBeforeMode = G.world.speed; G.world.speed = 0; }
   G.mode = m;
   if (m === 'live') { G.world.speed = G.speedBeforeMode || G.lastSpeed || 1; G.hud.refresh(); return; }
+  if (m === 'buy') coach('buy');
   const ctx = modeCtx();
   try { G.modeHandle = (m === 'buy' ? M.buyMode.openBuyMode : M.buildMode.openBuildMode)(ctx); } catch (err) { console.error(m, err); flash(`${pretty(m)} mode failed to open.`); G.mode = 'live'; }
   if (m === 'build' && G.view.walls === 'up') G.view.setWalls('cutaway');
@@ -195,7 +206,7 @@ function onWorldTap(hit, e) {
   G.pie?.close();
   G.pie = openPie(stage, {
     x: e.clientX, y: e.clientY, title, hubHtml: hub, items,
-    onPick: (id) => { G.pie = null; if (id === '__select') { select(hit.id); return; } M.sim.enqueue(w, sel, id, target); sound.click('pick'); G.hud.refresh(); },
+    onPick: (id) => { G.pie = null; if (id === '__select') { select(hit.id); return; } M.sim.enqueue(w, sel, id, target); sound.click('pick'); coach('ordered'); if (target.kind === 'neighbor') coach('social'); G.hud.refresh(); },
     onClose: () => { G.pie = null; },
   });
 }
@@ -300,8 +311,13 @@ function keyCamera(dt) { keyStep(G.view.rig, new Set([...G.keys].map((k) => KEY_
 // ------------------------------------------------------------------ tab hidden: stop the clock, save, hush
 document.addEventListener('visibilitychange', () => {
   G.hidden = document.hidden;
-  if (document.hidden) { if (G.running) saveTo('auto', true); sound.suspend(); }
-  else { last = performance.now(); clock.reset(); sound.resume(); }
+  if (document.hidden) { G.hiddenAt = performance.now(); if (G.running) saveTo('auto', true); sound.suspend(); }
+  else {
+    last = performance.now(); clock.reset(); sound.resume();
+    // a little time passes while away (never while paused), so coming back feels alive but nothing runs away
+    const w = G.world, mins = G.running && G.mode === 'live' && w ? awayMinutes((performance.now() - (G.hiddenAt || performance.now())) / 1000, CONFIG.time.speeds[w.speed || 0]) : 0;
+    if (mins > 0) { for (let m = 0; m < mins; m += CONFIG.time.stepMinutes) M.sim.step(w, CONFIG.time.stepMinutes); G.hud?.toast({ text: `While you were away, ${mins >= 60 ? Math.round(mins / 60) + ' hours' : mins + ' minutes'} passed.`, kind: 'info' }); }
+  }
 });
 addEventListener('pagehide', () => { if (G.running) saveTo('auto', true); });
 

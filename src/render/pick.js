@@ -1,15 +1,17 @@
 // Picking: what is under a tap or the mouse: a neighbor, an object, or a spot on the ground of the active level.
 // Coordinates come back in lot space (the active lot sits at the scene origin).
 import * as THREE from 'three';
-import { toNdc } from '../../vendor/3d_engine/pick.js';
+import { toNdc, pickColumn, pickGround as enginePickGround, PICK } from '../../vendor/3d_engine/pick.js';
 
-export function createPicker({ camera, canvas, getPeople, getObjects, levelHeight = 2.8 }) {
-  const ray = new THREE.Raycaster(), v2 = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+// Reuses 3d_engine pick.js: toNdc, pickGround (the ground plane) and pickColumn (people as columns, when the people
+// module has no pickNeighbor of its own). The game adds objects (raycast on their meshes) and levels.
+export function createPicker({ camera, canvas, getPeople, getObjects, getColumns = () => [], levelHeight = 2.8, maxDist = 400 }) {
+  const cfg = { ...PICK, maxDist };
+  const ray = new THREE.Raycaster(), v2 = new THREE.Vector2();
   const aim = (cx, cy) => { const n = toNdc(cx, cy, canvas.getBoundingClientRect()); v2.set(n.x, n.y); camera.updateMatrixWorld(); ray.setFromCamera(v2, camera); return ray; };
   const ground = (cx, cy, level = 0) => {
-    aim(cx, cy); plane.constant = -level * levelHeight;
-    if (!ray.ray.intersectPlane(plane, hit)) return null;
-    return { kind: 'ground', x: hit.x, z: hit.z, level };
+    const g = enginePickGround(camera, toNdc(cx, cy, canvas.getBoundingClientRect()), level * levelHeight, cfg);
+    return g ? { kind: 'ground', x: g.x, z: g.z, level } : null;
   };
   const object = (cx, cy) => {
     aim(cx, cy);
@@ -20,9 +22,10 @@ export function createPicker({ camera, canvas, getPeople, getObjects, levelHeigh
     return null;
   };
   const neighbor = (cx, cy) => {
-    const p = getPeople(); if (!p?.pickNeighbor) return null;
-    aim(cx, cy); const id = p.pickNeighbor(ray);
-    return id ? { kind: 'neighbor', id } : null;
+    const p = getPeople();
+    if (p?.pickNeighbor) { aim(cx, cy); const id = p.pickNeighbor(ray); if (id) return { kind: 'neighbor', id }; }
+    const c = pickColumn(camera, getColumns(), toNdc(cx, cy, canvas.getBoundingClientRect()), cfg);
+    return c ? { kind: 'neighbor', id: c.id } : null;
   };
   return {
     ray: (cx, cy) => aim(cx, cy),

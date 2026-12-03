@@ -63,6 +63,7 @@ export function createLotView(lot, { device } = {}) {
     setLevel(n) { level = n; apply(null); },
     update(camera) { apply(camera); },
     rebuild(next) { if (next) lot = next; build(); },
+    setNight(n) { for (const m of walls) if (m.userData.window) m.material.emissiveIntensity = n * 1.3; },
     dispose() { group.traverse((o) => o.geometry?.dispose()); },
   };
 }

@@ -54,7 +54,10 @@ export function createDollhouseRig(cfg = DOLLHOUSE) {
     setView({ yaw, pitch, dist } = {}) { if (yaw != null) goal.yaw = yaw; if (pitch != null) goal.pitch = pitch; if (dist != null) goal.dist = dist; keep(); },
     snap() { snapNext = true; },
     /** Ease towards the goal; returns { pos, look } (plain objects). */
-    update(dt) {
+    update(a, b, clamp = null) {
+      // update(dt) or, engine style, update(target, dt, clamp)
+      let dt = a;
+      if (typeof a === 'object' && a) { dt = b; goal.x = a.x; goal.z = a.z; goal.y = a.y ?? 0; keep(); }
       if (follow) { const p = follow(); if (p) { goal.x = p.x; goal.z = p.z; goal.y = p.y ?? 0; keep(); } }
       if (snapNext) { Object.assign(cur, goal); snapNext = false; }
       else {
@@ -63,11 +66,24 @@ export function createDollhouseRig(cfg = DOLLHOUSE) {
         cur.yaw += wrap(goal.yaw - cur.yaw) * k;
       }
       const cp = Math.cos(cur.pitch);
+      if (clamp) { const p = clamp({ x: cur.x + cur.dist * Math.sin(cur.yaw) * cp, y: cur.y + cur.dist * Math.sin(cur.pitch), z: cur.z + cur.dist * Math.cos(cur.yaw) * cp }); return { pos: p, look: { x: cur.x, y: cur.y, z: cur.z } }; }
       return {
         pos: { x: cur.x + cur.dist * Math.sin(cur.yaw) * cp, y: cur.y + cur.dist * Math.sin(cur.pitch), z: cur.z + cur.dist * Math.cos(cur.yaw) * cp },
         look: { x: cur.x, y: cur.y, z: cur.z },
       };
     },
+    // ---- the same surface as 3d_engine camera.js createRig(), so the dollhouse can sit beside behind/pov/explore as a
+    // mode: drag (pan), pinch (zoom), update(target, dt, clamp) -> { pos, look }. target: {x, z, y?} to keep in view.
+    mode: 'dollhouse',
+    dragStart(px, py) { rig._drag = { px, py }; },
+    dragMove(px, py) { if (!rig._drag) return; rig.pan(px - rig._drag.px, py - rig._drag.py); rig._drag = { px, py }; },
+    dragEnd() { rig._drag = null; },
+    pinchStart(d) { rig._pinch = d; },
+    pinchMove(d) { if (rig._pinch > 0 && d > 0) { rig.zoom(rig._pinch / d); rig._pinch = d; } },
+    pinchEnd() { rig._pinch = null; },
+    get yaw() { return goal.yaw; },
+    get pitch() { return goal.pitch; },
+    get zoomLevel() { return cfg.dist.start / goal.dist; },
     /** For saves: the goal view. */
     get state() { return { x: goal.x, z: goal.z, yaw: goal.yaw, pitch: goal.pitch, dist: goal.dist }; },
     set state(s) { if (!s) return; Object.assign(goal, { x: s.x ?? goal.x, z: s.z ?? goal.z, yaw: s.yaw ?? goal.yaw, pitch: s.pitch ?? goal.pitch, dist: s.dist ?? goal.dist }); keep(); snapNext = true; },

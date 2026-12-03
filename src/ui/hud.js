@@ -27,6 +27,7 @@ export function createHud(host, ctx) {
       <button class="nb-iconbtn" data-a="options" aria-label="Options" title="Options (Esc)">${icon('gear')}</button>
     </div>
     <div class="nb-paused-banner nb-hidden">Paused</div>
+    <div class="nb-coach nb-card nb-hidden"><span class="cstep"></span><span class="ctext"></span><button data-a="coachx" aria-label="Hide tips">${icon('close')}</button></div>
     <div class="nb-toasts"></div>
     <div class="nb-queue"></div>
     <div class="nb-tools">
@@ -72,7 +73,7 @@ export function createHud(host, ctx) {
   root.addEventListener('click', (e) => {
     const sp = e.target.closest('[data-speed]'); if (sp) { ctx.click?.(); ctx.setSpeed(+sp.dataset.speed); return; }
     const md = e.target.closest('[data-mode]'); if (md) { ctx.click?.(); ctx.setMode(md.dataset.mode); return; }
-    const tb = e.target.closest('[data-tab]'); if (tb) { ctx.click?.(); tab = tb.dataset.tab; needsBuilt = null; if (sheet.classList.contains('collapsed')) { sheet.classList.remove('collapsed'); syncSheet(); } refresh(true); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { ctx.click?.(); ctx.coach?.('needs'); tab = tb.dataset.tab; needsBuilt = null; if (sheet.classList.contains('collapsed')) { sheet.classList.remove('collapsed'); syncSheet(); } refresh(true); return; }
     const fm = e.target.closest('[data-member]'); if (fm) { ctx.click?.(); if (ctx.selected() === fm.dataset.member) ctx.focusSelected(); else ctx.select(fm.dataset.member); refresh(true); return; }
     const q = e.target.closest('[data-q]'); if (q) { ctx.click?.(); ctx.cancel(ctx.selected(), +q.dataset.q); refresh(true); return; }
     const a = e.target.closest('[data-a]')?.dataset.a;
@@ -81,8 +82,9 @@ export function createHud(host, ctx) {
     if (a === 'lvup') { ctx.click?.(); ctx.setLevel(Math.min(ctx.levels() - 1, ctx.level() + 1)); refresh(true); }
     if (a === 'lvdown') { ctx.click?.(); ctx.setLevel(Math.max(0, ctx.level() - 1)); refresh(true); }
     if (a === 'focus') { ctx.click?.(); ctx.focusSelected(); }
+    if (a === 'coachx') { ctx.click?.(); ctx.coach?.('dismissed'); }
     if (a === 'log') { ctx.click?.(); toggleLog(); }
-    if (a === 'sheet' && !desktop() && performance.now() - swipedAt > 400) { ctx.click?.(); sheet.classList.toggle('collapsed'); syncSheet(); refresh(true); }
+    if (a === 'sheet' && !desktop() && performance.now() - swipedAt > 400) { ctx.click?.(); sheet.classList.toggle('collapsed'); syncSheet(); refresh(true); if (!sheet.classList.contains('collapsed')) ctx.coach?.('needs'); }
   });
   // swipe the sheet head up/down on phones
   let swipe = null, swipedAt = 0;
@@ -244,6 +246,11 @@ export function createHud(host, ctx) {
       insetCache = measureInsets(); return insetCache;
     },
     openSheet(open = true) { sheet.classList.toggle('collapsed', !open); syncSheet(); refresh(true); },
+    /** The coach bar: state from app/coach.js coachState(). */
+    setCoach(st) {
+      const c = $('.nb-coach'); c.classList.toggle('nb-hidden', !st.next);
+      if (st.next) { setHtml(c.querySelector('.cstep'), `${st.index}/${st.total}`); setHtml(c.querySelector('.ctext'), esc(st.next.text)); }
+    },
     setTab(t) { tab = t; needsBuilt = null; refresh(true); },
     dispose() { ro.disconnect(); removeEventListener('resize', syncSheet); root.remove(); },
   };

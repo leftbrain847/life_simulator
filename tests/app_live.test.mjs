@@ -144,3 +144,19 @@ test('stub sim: runs a day deterministically with free will', () => {
   assert.ok(a.t >= 6 * 60 + 1440);
   assert.ok(a.events.length > 0);
 });
+
+test('away: nothing for short breaks or when paused, slower than live, capped', async () => {
+  const { awayMinutes } = await import('../src/app/loop.js');
+  const A = { minSeconds: 30, rate: 0.25, maxMinutes: 180 };
+  assert.equal(awayMinutes(10, 3, A), 0); assert.equal(awayMinutes(600, 0, A), 0);
+  assert.equal(awayMinutes(100, 3, A), 75); assert.equal(awayMinutes(1e6, 12, A), 180);
+});
+
+test('coach: steps follow what the player did, dismiss ends it', async () => {
+  const { coachState, COACH_STEPS } = await import('../src/app/coach.js');
+  assert.equal(coachState({}).next.id, 'order');
+  assert.equal(coachState({ ordered: true }).next.id, 'needs'); assert.equal(coachState({ needs: true }).index, 1);
+  const all = Object.fromEntries(['ordered', 'needs', 'speed', 'social', 'buy'].map((k) => [k, true]));
+  assert.equal(coachState(all).finished, true); assert.equal(coachState(all).done, COACH_STEPS.length);
+  assert.equal(coachState({ dismissed: true }).finished, true);
+});

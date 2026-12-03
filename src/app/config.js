@@ -6,13 +6,15 @@ export const LIVE = {
     maxFrameSeconds: 0.25, // real seconds of a frame counted at most (a background tab coming back)
     autosaveMinutes: 4, // real minutes between autosaves while playing
   },
+  // time that passes while the tab was hidden: none under minSeconds, at rate x the chosen speed, at most maxMinutes
+  away: { minSeconds: 30, rate: 0.25, maxMinutes: 180 },
   saves: {
     prefix: 'neighborhood.save.', // localStorage key prefix
     slots: ['auto', 'slot1', 'slot2', 'slot3'],
     settingsKey: 'neighborhood.settings',
     version: 1,
   },
-  start: { funds: 20000, seed: 20261203 },
+  start: { funds: 25000, seed: 20261203 },
   // the street: lots sit side by side on both sides of one road, fronts facing it
   street: {
     lotsPerSide: 3,
