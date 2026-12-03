@@ -26,7 +26,7 @@ export function createClock({ speeds = CONFIG.time.speeds, stepMinutes = CONFIG.
 /** Positions and facings of the given neighbors, copied (to interpolate from). */
 export function snapshotPositions(neighbors, ids) {
   const out = {};
-  for (const id of ids) { const n = neighbors[id]; if (n?.pos) out[id] = { x: n.pos.x, z: n.pos.z, level: n.pos.level || 0, facing: n.facing || 0 }; }
+  for (const id of ids) { const n = neighbors[id]; if (n?.pos) out[id] = { x: n.pos.x, z: n.pos.z, level: n.pos.level || 0, h: (n.pos.level || 0) + (n.pos.rise || 0), facing: n.facing || 0 }; }
   return out;
 }
 
@@ -34,15 +34,19 @@ const lerpAngle = (a, b, t) => { const d = Math.atan2(Math.sin(b - a), Math.cos(
 
 /**
  * Neighbors as the renderer should see them this frame: each one a shallow copy whose pos and facing lie alpha of the
- * way from prev to now. A jump longer than maxJump metres (arriving home, a teleport) is not smoothed.
+ * way from prev to now; on the stairs the height (level + rise) is blended too. A jump longer than maxJump metres
+ * (arriving home, a teleport) or more than a storey is not smoothed.
  */
 export function interpolated(neighbors, ids, prev, alpha, maxJump = 3) {
   const out = {};
   for (const id of ids) {
     const n = neighbors[id]; if (!n) continue;
     const p = prev[id];
-    if (!p || !n.pos || p.level !== (n.pos.level || 0) || Math.hypot(n.pos.x - p.x, n.pos.z - p.z) > maxJump) { out[id] = n; continue; }
-    out[id] = { ...n, pos: { ...n.pos, x: p.x + (n.pos.x - p.x) * alpha, z: p.z + (n.pos.z - p.z) * alpha }, facing: lerpAngle(p.facing, n.facing || 0, alpha) };
+    if (!n.pos) { out[id] = n; continue; }
+    const level = n.pos.level || 0, h = level + (n.pos.rise || 0);
+    if (!p || Math.abs(h - (p.h ?? p.level)) > 1 || Math.hypot(n.pos.x - p.x, n.pos.z - p.z) > maxJump) { out[id] = n; continue; }
+    const rise = (p.h ?? p.level) + (h - (p.h ?? p.level)) * alpha - level;
+    out[id] = { ...n, pos: { ...n.pos, x: p.x + (n.pos.x - p.x) * alpha, z: p.z + (n.pos.z - p.z) * alpha, ...(rise ? { rise } : {}) }, facing: lerpAngle(p.facing, n.facing || 0, alpha) };
   }
   return out;
 }

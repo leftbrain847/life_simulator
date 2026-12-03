@@ -18,8 +18,11 @@ export function newTrack(n) {
   const p = target(n);
   return { x: p.x, y: p.y, z: p.z, yaw: facingOf(n), speed: 0 };
 }
-/** Where the sim has them (world metres; y from the level). */
-export function target(n) { return { x: n.pos?.x ?? 0, y: (n.pos?.level ?? 0) * TRACK.levelHeight, z: n.pos?.z ?? 0 }; }
+/** Where the sim has them (world metres; y from the level, plus pos.rise, how far up a flight of stairs they are). */
+export function target(n) { return { x: n.pos?.x ?? 0, y: heightOf(n.pos) * TRACK.levelHeight, z: n.pos?.z ?? 0 }; }
+
+/** Storeys above the ground: the level plus the climb in progress (negative going down). */
+export function heightOf(pos) { return (pos?.level ?? 0) + (pos?.rise ?? 0); }
 /** The sim's facing as a yaw (radians, 0 faces +z, turning toward +x). */
 export function facingOf(n) { return Number.isFinite(n.facing) ? n.facing : 0; }
 
