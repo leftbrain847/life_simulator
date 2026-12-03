@@ -53,7 +53,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
   scene.fog = new THREE.Fog('#cfe2f0', 70, 330);
   const lotRoot = new THREE.Group(); lotRoot.name = 'activeLot'; scene.add(lotRoot);
   const objRoot = new THREE.Group(); objRoot.name = 'objects'; scene.add(objRoot);
-  const people = M.people.createPeople(scene, { base: './', device, levelHeight: LEVEL_H });
+  const people = M.people.createPeople(scene, { base: './assets/', device, levelHeight: LEVEL_H });
   const objects = new Map(); // id -> { group, sig, state }
   let lotView = null, lot = null, level = 0, walls = 'cutaway', composer = null, selected = null, w = 1, h = 1;
 
