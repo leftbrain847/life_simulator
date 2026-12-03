@@ -154,7 +154,7 @@ export function openBuildMode(ctx) {
   function renderOpts() {
     const o = [];
     const chip = (act, val, text, on, extra = '') => `<button class="nb-build__chip${on ? ' is-on' : ''}" data-${act}="${val}" ${extra}>${text}</button>`;
-    const sw = (act, m, on) => `<button class="nb-build__swatch${on ? ' is-on' : ''}" data-${act}="${m.id}" title="${m.name} (${money(m.price)})" aria-label="${m.name}" style="--sw:${m.color}"></button>`;
+    const sw = (act, m, on) => `<button class="nb-build__swatch${on ? ' is-on' : ''}" data-${act}="${m.id}" title="${m.name} (${money(m.price)})" aria-label="${m.name}" data-sw="${m.color}"></button>`;
     if (state.tool === 'door') o.push(...BUILD_UI.doors.map((d) => chip('door', d, `${BUILD_UI.names[d]} <em>${money(openingPrice(d, catalog))}</em>`, state.door === d)));
     if (state.tool === 'window') o.push(...BUILD_UI.windows.map((d) => chip('window', d, `${BUILD_UI.names[d]} <em>${money(openingPrice(d, catalog))}</em>`, state.window === d)));
     if (state.tool === 'floor') {
@@ -168,9 +168,11 @@ export function openBuildMode(ctx) {
     if (state.tool === 'stairs') o.push(`<button class="nb-build__chip" data-rot="1">${svg('rotate')} Turn</button>`, `<span class="nb-build__note">Straight stairs ${money(stairsPrice('stairs_straight', catalog))}</span>`);
     if (state.tool === 'roof') {
       o.push(...LOT.roof.styles.map((s) => chip('roofstyle', s, BUILD_UI.names[s], lot.roof?.style === s)), '<span class="nb-build__sep"></span>');
-      o.push(...LOT.roof.colors.map((c) => `<button class="nb-build__swatch${lot.roof?.color === c ? ' is-on' : ''}" data-roofcolor="${c}" aria-label="Roof colour ${c}" style="--sw:${c}"></button>`));
+      o.push(...LOT.roof.colors.map((c) => `<button class="nb-build__swatch${lot.roof?.color === c ? ' is-on' : ''}" data-roofcolor="${c}" aria-label="Roof colour ${c}" data-sw="${c}"></button>`));
     }
     optsEl.innerHTML = o.join('');
+    // swatch colours through CSSOM, not inline style attributes (a strict CSP forbids those)
+    optsEl.querySelectorAll('[data-sw]').forEach((b) => b.style.setProperty('--sw', b.dataset.sw));
     optsEl.hidden = !o.length;
     optsEl.querySelectorAll('button').forEach((b) => {
       b.onclick = () => {
