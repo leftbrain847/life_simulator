@@ -63,7 +63,7 @@ sun.shadow.normalBias = 0.03;
 sun.shadow.radius = 3;
 scene.add(sun, sun.target);
 
-const mats = createMaterials({ device, texBase: '/assets/tex/' });
+const mats = createMaterials({ device, texBase: '/assets/tex/', ...(q.get('photo') === '0' ? { photo: false } : {}) });
 
 // surroundings: lawn beyond the lot, the street and its sidewalk on the south side
 const site = new THREE.Group();

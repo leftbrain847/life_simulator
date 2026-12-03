@@ -125,14 +125,11 @@ test('stand-in starter homes: the real sim can walk from the street into (nearly
 
 test('real lot: the street builds from the lot model with the real catalog, and the sim walks its nav', async () => {
   const lot = await import('../src/lot/index.js');
-  const { lotCatalog } = await import('../src/app/catalog_bridge.js');
   const { lotPathfinder, toCells } = await import('../src/app/nav.js');
-  // the bridge: layer flags become the tags the lot model reads
-  const cat = lotCatalog(CATALOG);
-  assert.ok(cat.ceiling_light.tags.includes('ceiling'));
-  assert.ok(cat.table_dining_4.tags.includes('surface'));
-  assert.equal(cat.sofa_2, CATALOG.sofa_2, 'untouched items are the same objects');
-  lot.useGameCatalog(cat);
+  // the lot reads the real catalog's layer flags (ceiling, isSurface) itself
+  lot.useGameCatalog(CATALOG);
+  assert.equal(lot.layerOf(lot.itemOf('ceiling_light')), 'ceiling');
+  assert.equal(lot.isSurface(lot.itemOf('table_dining_4')), true);
   const pathfinder = lotPathfinder(lot, sim);
   const { world, app } = newGame({ sim, lotApi: lot, catalog: CATALOG, pathfinder, seed: 3 });
   assert.equal(app.street.length, lot.starterHomes().length + lot.emptyLots().length);
