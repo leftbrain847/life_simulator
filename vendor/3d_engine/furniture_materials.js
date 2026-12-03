@@ -1,8 +1,26 @@
-// Shared PBR materials for furniture and props, with procedural canvas textures (no image files needed).
-// Every material is cached by (kind, colour, quality), so a hundred chairs share one material and one texture.
-// Works without a DOM (node tests): textures are then skipped and plain colours remain.
+/**
+ * Shared PBR materials for furniture and props, with procedural canvas textures (no image files, no requests).
+ *
+ *   furnitureMaterial(kind, color, quality, { map, arg, side })   cached by (kind, colour, quality, map)
+ *   proceduralTexture(name, size, arg)                            a cached CanvasTexture, or null with no DOM
+ *
+ * Kinds (FURNITURE_MATERIALS.kinds): wood, wood_gloss, fabric, velvet, linen, leather, paint, gloss, plastic, matte,
+ * ceramic, brushed, metal, chrome, brass, marble, tile, tile_long, rubber, glass, glass_frosted, mirror, leaf, soil,
+ * rug, water, glow, shade, emissive, screen, canvas. The engine paints the surface textures (wood grain, weave, linen,
+ * leather, brushed metal, marble, tiles, noise, rugs, a dark screen, a text label); a kit adds pictures (artwork, a
+ * book row, a clock face) with registerFurnitureTextures (content.js): { name: { paint(T, size, arg) -> canvas } },
+ * T = { canvas(w, h), rng(seed), THREE: FURNITURE_THREE-like colour classes }. Pictures don't repeat and aren't tinted.
+ * Every painter draws near-white detail that the material colour tints. Works without a DOM (node tests): textures
+ * are then skipped and plain colours remain.
+ */
 import * as THREE from 'three';
-import { FURNITURE, QUALITY } from './furniture/config.js';
+import { CONTENT } from './content.js';
+
+export const FURNITURE_MATERIALS = {
+  bumpScale: { wood: 0.6, fabric: 1.2, leather: 0.5, brushed: 0.2, tile: 0.8, rug: 1.5 }, // per texture, when quality.bump
+  grime: '#a39a7a', // dirty: colour multiplied in
+  anisotropy: 4,
+};
 
 const HAS_DOM = typeof document !== 'undefined';
 const texCache = new Map();
@@ -20,11 +38,11 @@ function canvas(size, h = size) {
   return c;
 }
 
-function toTexture(c, { repeat = true, srgb = true } = {}) {
+function toTexture(c, { repeat = true } = {}) {
   const t = new THREE.CanvasTexture(c);
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.anisotropy = 4;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = FURNITURE_MATERIALS.anisotropy;
   t.generateMipmaps = true;
   return t;
 }
@@ -34,14 +52,16 @@ export function proceduralTexture(name, size, arg) {
   if (!HAS_DOM) return null;
   const key = `${name}|${size}|${arg ?? ''}`;
   if (texCache.has(key)) return texCache.get(key);
-  const fn = PAINTERS[name];
-  const c = fn(size, arg);
-  const t = toTexture(c, { repeat: !NO_REPEAT.has(name), srgb: !LINEAR.has(name) });
+  const own = PAINTERS[name], kit = CONTENT.furnitureTextures[name];
+  if (!own && !kit) throw new Error(`unknown furniture texture ${name}: register it with registerFurnitureTextures`);
+  const c = own ? own(size, arg) : kit.paint(PAINT_TOOLKIT, size, arg);
+  const t = toTexture(c, { repeat: own ? !NO_REPEAT.has(name) : !!kit.repeat });
   texCache.set(key, t);
   return t;
 }
-const NO_REPEAT = new Set(['art', 'art_wide', 'clock', 'screen_off', 'rug', 'rug_round', 'books', 'chess', 'aquarium', 'label']);
-const LINEAR = new Set([]);
+const NO_REPEAT = new Set(['screen_off', 'rug', 'rug_round', 'label']);
+/** What a kit's texture painter gets: a canvas maker, a seeded rng and three's colour class. */
+export const PAINT_TOOLKIT = { canvas: (w, h) => canvas(w, h), rng, THREE: { Color: THREE.Color } };
 
 // ---------- painters: all draw near-white greyscale detail that the material colour tints ----------
 const PAINTERS = {
@@ -156,74 +176,11 @@ const PAINTERS = {
     for (let i = 0; i < size * 8; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '255,255,255' : '0,0,0'},${r() * 0.07})`; x.fillRect(r() * size, r() * size, 1.5, 1.5); }
     return c;
   },
-  art(size, color) {
-    const c = canvas(size, Math.round(size * 1.25)), x = c.getContext('2d'), h = c.height, r = rng(parseInt(color.slice(1), 16));
-    const base = new THREE.Color(color), css = (col) => `#${col.getHexString()}`;
-    const pal = [base, base.clone().offsetHSL(0.08, 0, -0.15), base.clone().offsetHSL(-0.5, -0.2, 0.05), new THREE.Color('#263238'), new THREE.Color('#f2cc8f')];
-    x.fillStyle = '#f3eee4'; x.fillRect(0, 0, size, h);
-    x.fillStyle = css(pal[2].clone().lerp(new THREE.Color('#f3eee4'), 0.6)); x.fillRect(0, h * 0.62, size, h * 0.38);
-    x.fillStyle = css(pal[0]); x.beginPath(); x.arc(size * 0.62, h * 0.38, size * 0.22, 0, 6.29); x.fill();
-    x.fillStyle = css(pal[1]); x.beginPath(); x.arc(size * 0.3, h * 0.62, size * 0.26, Math.PI, 0); x.fill();
-    x.fillStyle = css(pal[3]); x.fillRect(size * 0.12, h * 0.15, size * 0.06, h * 0.47);
-    x.strokeStyle = css(pal[4]); x.lineWidth = size * 0.025; x.beginPath(); x.arc(size * 0.7, h * 0.7, size * 0.14, Math.PI, 2 * Math.PI); x.stroke();
-    for (let i = 0; i < size * 3; i++) { x.fillStyle = `rgba(0,0,0,${r() * 0.035})`; x.fillRect(r() * size, r() * h, 2, 2); }
-    return c;
-  },
-  art_wide(size, color) {
-    const w = size * 2, c = canvas(w, size), x = c.getContext('2d'), base = new THREE.Color(color);
-    const g = x.createLinearGradient(0, 0, 0, size);
-    g.addColorStop(0, `#${base.clone().lerp(new THREE.Color('#fbe3c0'), 0.5).getHexString()}`);
-    g.addColorStop(0.55, `#${base.getHexString()}`);
-    g.addColorStop(0.56, `#${base.clone().multiplyScalar(0.45).getHexString()}`);
-    g.addColorStop(1, `#${base.clone().multiplyScalar(0.25).getHexString()}`);
-    x.fillStyle = g; x.fillRect(0, 0, w, size);
-    x.fillStyle = 'rgba(255,240,200,0.9)'; x.beginPath(); x.arc(w * 0.58, size * 0.5, size * 0.12, Math.PI, 0); x.fill();
-    x.fillStyle = 'rgba(255,240,200,0.25)';
-    for (let i = 0; i < 6; i++) x.fillRect(w * 0.5 + i * 3 - 30, size * (0.6 + i * 0.05), 60 - i * 8, 2);
-    return c;
-  },
-  books(size) {
-    const c = canvas(size), x = c.getContext('2d'), r = rng(61);
-    const cols = ['#a14d3a', '#2f5d62', '#c9a86a', '#3b4250', '#e6e1d8', '#5e7158', '#7d8fa3', '#b5654a', '#4a3f5c', '#d9c3a0'];
-    x.fillStyle = '#2a2420'; x.fillRect(0, 0, size, size);
-    let u = 0;
-    while (u < size) {
-      const w = size * (0.03 + r() * 0.04), h = size * (0.7 + r() * 0.3), col = cols[r() * cols.length | 0];
-      x.fillStyle = col; x.fillRect(u, size - h, w - 1, h);
-      x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect(u + w * 0.2, size - h + h * 0.15, w * 0.6, size * 0.02);
-      x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(u + w - 2, size - h, 1, h);
-      u += w + (r() < 0.08 ? size * 0.06 : 0);
-    }
-    return c;
-  },
-  chess(size) {
-    const c = canvas(size), x = c.getContext('2d'), s = size / 8;
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { x.fillStyle = (i + j) % 2 ? '#5b3a26' : '#e8d6b4'; x.fillRect(i * s, j * s, s, s); }
-    return c;
-  },
-  clock(size, color) {
-    const c = canvas(size), x = c.getContext('2d'), m = size / 2;
-    x.fillStyle = color === '#2b2b2b' ? '#1d1d1d' : '#fbfaf7'; x.fillRect(0, 0, size, size);
-    const ink = color === '#2b2b2b' ? '#f4f4f2' : '#222';
-    x.fillStyle = ink;
-    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; x.save(); x.translate(m, m); x.rotate(a); x.fillRect(-size * 0.012, -m * 0.9, size * 0.024, size * (i % 3 ? 0.05 : 0.1)); x.restore(); }
-    x.font = `600 ${size * 0.1}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText('12', m, m * 0.36); x.fillText('6', m, m * 1.64); x.fillText('3', m * 1.64, m); x.fillText('9', m * 0.36, m);
-    return c;
-  },
   screen_off(size) {
     const c = canvas(size, size * 0.5625), x = c.getContext('2d'), h = c.height;
     const g = x.createLinearGradient(0, 0, size, h); g.addColorStop(0, '#1b1e22'); g.addColorStop(0.5, '#0b0c0e'); g.addColorStop(1, '#16181c');
     x.fillStyle = g; x.fillRect(0, 0, size, h);
     x.fillStyle = 'rgba(255,255,255,0.05)'; x.beginPath(); x.moveTo(size * 0.55, 0); x.lineTo(size * 0.75, 0); x.lineTo(size * 0.45, h); x.lineTo(size * 0.25, h); x.fill();
-    return c;
-  },
-  aquarium(size) {
-    const c = canvas(size * 2, size), x = c.getContext('2d'), w = c.width, h = c.height, r = rng(71);
-    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5fc4d8'); g.addColorStop(1, '#0f4f66'); x.fillStyle = g; x.fillRect(0, 0, w, h);
-    x.fillStyle = '#d9c7a1'; x.fillRect(0, h * 0.86, w, h * 0.14);
-    for (let i = 0; i < 14; i++) { const px = r() * w, ph = h * (0.25 + r() * 0.5); x.strokeStyle = `hsl(${100 + r() * 40},55%,${25 + r() * 20}%)`; x.lineWidth = 3 + r() * 5; x.beginPath(); x.moveTo(px, h * 0.88); x.quadraticCurveTo(px + (r() - 0.5) * 40, h * 0.88 - ph / 2, px + (r() - 0.5) * 30, h * 0.88 - ph); x.stroke(); }
-    for (let i = 0; i < 5; i++) { x.fillStyle = `rgba(160,160,170,0.9)`; x.beginPath(); x.ellipse(r() * w, h * 0.88, 10 + r() * 16, 6 + r() * 8, 0, Math.PI, 0); x.fill(); }
     return c;
   },
   label(size, text) {
@@ -272,14 +229,15 @@ const KINDS = {
 };
 
 /**
- * A shared material. kind: one of KINDS; color: css hex; device: 'phone'|'desktop'.
- * opts.map: a procedural texture name (with opts.arg) to use instead of the kind's default.
+ * A shared material. kind: one of FURNITURE_MATERIALS.kinds; color: css hex; q: a quality from furnitureQuality()
+ * ({ name, tex, bump, physical }). opts.map: a texture name (with opts.arg) instead of the kind's own; a picture,
+ * so the colour is white. opts.side overrides the side.
  */
-export function material(kind, color = '#cccccc', device = 'desktop', opts = {}) {
-  const key = `${kind}|${color}|${device}|${opts.map || ''}|${opts.arg || ''}|${opts.side ?? ''}`;
+export function furnitureMaterial(kind, color = '#cccccc', q = { name: 'desktop', tex: 512, bump: true, physical: true }, opts = {}) {
+  const key = `${kind}|${color}|${q.name}|${opts.map || ''}|${opts.arg || ''}|${opts.side ?? ''}`;
   const hit = matCache.get(key);
   if (hit) return hit;
-  const q = QUALITY(device), spec = KINDS[kind] || KINDS.paint;
+  const spec = KINDS[kind] || KINDS.paint;
   const usePhysical = q.physical && (spec.clearcoat || spec.sheen);
   const M = usePhysical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
   const p = { color: new THREE.Color(color), roughness: spec.roughness, metalness: spec.metalness };
@@ -290,18 +248,15 @@ export function material(kind, color = '#cccccc', device = 'desktop', opts = {})
   if (usePhysical && spec.clearcoat) Object.assign(p, { clearcoat: spec.clearcoat, clearcoatRoughness: 0.12 });
   if (usePhysical && spec.sheen) Object.assign(p, { sheen: spec.sheen, sheenRoughness: 0.45, sheenColor: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.35) });
   if (spec.emissiveStrength) Object.assign(p, { emissive: new THREE.Color(color), emissiveIntensity: spec.emissiveStrength });
-  const mapName = opts.map || MAPS[kind];
+  const mapName = opts.map || spec.map || MAPS[kind];
   if (mapName) {
     const t = proceduralTexture(mapName, q.tex * (opts.map ? 2 : 1), opts.arg);
     if (t) {
       p.map = t;
-      const bs = FURNITURE.bumpScale[mapName] ?? FURNITURE.bumpScale[kind];
+      const bs = FURNITURE_MATERIALS.bumpScale[mapName] ?? FURNITURE_MATERIALS.bumpScale[kind];
       if (q.bump && bs && !opts.map) { p.bumpMap = t; p.bumpScale = bs; }
     }
     if (opts.map) p.color = new THREE.Color('#ffffff'); // picture textures carry their own colour
-  }
-  if (mapName === 'rug' || mapName === 'rug_round' || mapName === 'art' || mapName === 'art_wide' || mapName === 'books' || mapName === 'chess' || mapName === 'clock' || mapName === 'aquarium' || mapName === 'screen_off') {
-    p.color = new THREE.Color(kind === 'screen' ? '#ffffff' : '#ffffff');
   }
   const m = new M(p);
   m.name = `${kind}:${color}`;
@@ -315,11 +270,20 @@ export function grimeOf(m) {
   const key = `grime|${m.uuid}`;
   if (matCache.has(key)) return matCache.get(key);
   const g = m.clone();
-  if (g.color) g.color.multiply(new THREE.Color('#a39a7a'));
+  if (g.color) g.color.multiply(new THREE.Color(FURNITURE_MATERIALS.grime));
   g.roughness = Math.min(1, (g.roughness ?? 0.5) + 0.25);
   matCache.set(key, g);
   return g;
 }
 
-/** All cached textures (for releaseScene's extra list when a view goes). */
-export function cachedTextures() { return [...texCache.values()]; }
+FURNITURE_MATERIALS.kinds = KINDS;
+
+/** All cached furniture textures (for releaseScene's extra list when a view goes). */
+export function furnitureTextures() { return [...texCache.values()]; }
+
+/** Dispose and forget every cached material and texture (between scenes; live meshes lose them). */
+export function clearFurnitureMaterials() {
+  for (const m of matCache.values()) m.dispose();
+  for (const t of texCache.values()) t.dispose();
+  matCache.clear(); texCache.clear();
+}

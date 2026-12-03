@@ -1,11 +1,57 @@
-// The part kit recipes use to model furniture: rounded boxes, cushions, legs, lathes, tubes, extrusions.
-// Recipes work in a centred frame (x in [-W/2, W/2], z in [-D/2, D/2], y up from the floor, front facing +z); build()
-// shifts everything so the origin sits at the footprint's north-west corner and merges parts per material.
+/**
+ * The furniture toolkit: what a kit's furniture recipe models with. A recipe is build(k, shape, color) and works in a
+ * centred frame (x in [-W/2, W/2], z in [-D/2, D/2], y up from the floor, front facing +z, metres); k.build() shifts
+ * everything so the origin sits at the footprint's north-west corner and merges parts per material.
+ *
+ *   k.m(kind, color?, opts?)        a shared material (furniture_materials.js kinds); color defaults to the swatch
+ *   k.box / cyl / sphere / lathe / torus / tube / bar / extrude / bentBox / plane / cushion / legs   parts
+ *   k.add(geometry, material, o)    any geometry; o: x y z rx ry rz sx sy sz, name (its own mesh, for states), hidden
+ *   k.light({ x, y, z, color, intensity, distance })   a lamp's light anchor (furniture_state.js lights it when on)
+ *   k.meta                          facts for the states: { screen: 'tv'|'pc', surface: top height, wet: can leak }
+ *   k.W, k.D, k.q (quality), k.cfg (ceilingHeight, wallGap, openingWall), k.device, k.color
+ *   k.THREE                         the three classes a recipe may need (FURNITURE_THREE), so kits import no three
+ *   k.roundedRect(w, h, r), k.archShape(w, h)   2D shapes for extrude
+ */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FURNITURE, QUALITY } from './config.js';
-import { material } from '../props_materials.js';
+import { furnitureMaterial } from './furniture_materials.js';
+
+/** Furniture tunables: per-device quality, placement facts, lights, animation and the placement ghost. */
+export const FURNITURE = {
+  // per device class: rounded-box segments, curve / lathe / tube segments, texture size (px), bump maps, physical
+  // materials (clearcoat, sheen), triangle budget per item
+  quality: {
+    phone: { name: 'phone', seg: 2, curve: 10, lathe: 14, tube: 6, tex: 256, bump: false, maxTris: 6000, physical: false },
+    desktop: { name: 'desktop', seg: 3, curve: 20, lathe: 28, tube: 10, tex: 512, bump: true, maxTris: 16000, physical: true },
+  },
+  maxDrawCalls: 16, // meshes per item (parts merge per material; named parts stay apart)
+  ceilingHeight: 2.8, // m: ceiling items are built hanging from here (pass ceilingHeight to buildFurniture to change)
+  wallGap: 0.08, // m from the tile edge to the back of a wall item (half a wall's thickness)
+  openingWall: 0.15, // wall thickness that door and window frames wrap
+  textureMetres: 1, // procedural textures cover this many metres (box-projected UVs keep texel density even)
+  lights: {
+    scale: 4, // shape light.intensity -> candela
+    max: { phone: 3, desktop: 8 }, // real point lights at once; other lit lamps only glow
+    castShadow: false,
+    fire: 6, // fire light candela
+    flicker: 0.12, // fire light flicker amount
+  },
+  screenFps: 10, // animated screen redraws per second
+  anim: { sparkEvery: 0.7, flameSpeed: 9, waterSpeed: 2.2 },
+  ghost: { ok: '#57d38c', bad: '#ff5d55', opacity: 0.5 },
+};
+
+/** The quality settings for a device class ('phone' or anything else = desktop). */
+export const furnitureQuality = (device) => FURNITURE.quality[device === 'phone' ? 'phone' : 'desktop'];
+
+/** The three classes a recipe gets as k.THREE (named, so a bundle keeps only these). */
+export const FURNITURE_THREE = {
+  Color: THREE.Color, Shape: THREE.Shape, Path: THREE.Path, Vector2: THREE.Vector2, Vector3: THREE.Vector3,
+  PlaneGeometry: THREE.PlaneGeometry, ShapeGeometry: THREE.ShapeGeometry, TorusKnotGeometry: THREE.TorusKnotGeometry,
+  BufferGeometry: THREE.BufferGeometry, Float32BufferAttribute: THREE.Float32BufferAttribute,
+  FrontSide: THREE.FrontSide, BackSide: THREE.BackSide, DoubleSide: THREE.DoubleSide,
+};
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 
@@ -27,25 +73,31 @@ function boxUV(geo, salt) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 
-export class Kit {
-  constructor(item, { device = 'desktop', color } = {}) {
-    this.item = item;
-    this.device = device;
-    this.q = QUALITY(device);
-    this.color = color || item.colors[0];
-    this.W = item.footprint[0];
-    this.D = item.footprint[1];
+export class FurnitureToolkit {
+  /** shape: { footprint: [w, d], colors?, surfaceHeight? }; opts: { device, color, cfg } (cfg overrides FURNITURE). */
+  constructor(shape, { device = 'desktop', color, cfg = {} } = {}) {
+    this.shape = shape;
+    this.device = device === 'phone' ? 'phone' : 'desktop';
+    this.q = furnitureQuality(this.device);
+    this.cfg = { ceilingHeight: FURNITURE.ceilingHeight, wallGap: FURNITURE.wallGap, openingWall: FURNITURE.openingWall, ...cfg };
+    this.THREE = FURNITURE_THREE;
+    this.color = color || shape.colors?.[0] || '#cccccc';
+    this.W = shape.footprint[0];
+    this.D = shape.footprint[1];
     this.parts = [];
     this.lights = [];
     this.origin = [this.W / 2, 0, this.D / 2];
     this.n = 0;
     // recipe facts the state layer uses: { screen: 'tv'|'pc', surface: top height (m), wet: plumbing that can leak }
     this.meta = {};
-    if (item.surfaceHeight) this.meta.surface = item.surfaceHeight;
+    if (shape.surfaceHeight) this.meta.surface = shape.surfaceHeight;
   }
 
   /** A shared material: kind from props_materials, colour (defaults to the chosen swatch). */
-  m(kind, color = this.color, opts) { return material(kind, color, this.device, opts); }
+  m(kind, color = this.color, opts) { return furnitureMaterial(kind, color, this.q, opts); }
+
+  roundedRect(w, h, r) { return roundedRect(w, h, r); }
+  archShape(w, h) { return archShape(w, h); }
 
   /** Add a geometry with a transform. o: x y z rx ry rz sx sy sz, name (kept as its own mesh), cast, receive, uv: 'keep'. */
   add(geo, mat, o = {}) {
@@ -213,7 +265,7 @@ export class Kit {
 }
 
 /** Rounded-rectangle THREE.Shape (centred), for extrusions. */
-export function roundedRect(w, h, r) {
+function roundedRect(w, h, r) {
   const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
   r = Math.min(r, w / 2, h / 2);
   s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r);
@@ -223,7 +275,7 @@ export function roundedRect(w, h, r) {
 }
 
 /** Arch-topped shape (mirrors, windows): width w, height h, the top a half circle. Bottom-centred. */
-export function archShape(w, h) {
+function archShape(w, h) {
   const s = new THREE.Shape(), r = w / 2;
   s.moveTo(-r, 0); s.lineTo(r, 0); s.lineTo(r, h - r); s.absarc(0, h - r, r, 0, Math.PI, false); s.lineTo(-r, 0);
   return s;
