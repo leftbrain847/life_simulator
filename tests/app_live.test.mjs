@@ -168,3 +168,23 @@ test('daylight: golden light peaks near sunrise and sunset, none at noon or midn
   assert.equal(goldenOf(12.5), 0);
   assert.equal(goldenOf(0), 0);
 });
+
+test('mergeStatic: meshes sharing a material become one draw with the same triangles and bounds', async () => {
+  const THREE = await import('three');
+  const { mergeStatic } = await import('../src/render/scene.js');
+  const root = new THREE.Group(), a = new THREE.MeshStandardMaterial(), b = new THREE.MeshStandardMaterial();
+  const sub = new THREE.Group(); sub.position.set(5, 0, 0); sub.rotation.y = 1; root.add(sub);
+  for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), a); m.position.set(i * 2, 0, 0); m.castShadow = true; sub.add(m); }
+  const odd = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), b); root.add(odd);
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), a, 4); root.add(inst);
+  root.updateMatrixWorld(true);
+  const before = new THREE.Box3().setFromObject(root);
+  assert.equal(mergeStatic(root), 2);
+  const meshes = []; root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  assert.equal(meshes.length, 3, 'one merged, the lone box, the instanced one');
+  const merged = meshes.find((o) => o.name === 'merged');
+  assert.equal(merged.material, a); assert.equal(merged.castShadow, true);
+  assert.equal(merged.geometry.index.count, 3 * 36);
+  const after = new THREE.Box3().setFromObject(root);
+  assert.ok(after.min.distanceTo(before.min) < 1e-5 && after.max.distanceTo(before.max) < 1e-5, 'same place');
+});

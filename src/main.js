@@ -41,6 +41,7 @@ const overlay = el('div', 'nb-overlay'); app.appendChild(overlay);
 // the browser only starts audio after a gesture
 addEventListener('pointerdown', () => sound.unlock(), { capture: true });
 if (import.meta.env.DEV) window.__nb = { M, get G() { return G; }, saves };
+else if (/[?&]perf\b/.test(location.search)) window.__nbPerf = { get G() { return G; } }; // tools/perf_live.mjs on a build
 console.info(`Neighborhood ${BUILD} · modules:`, M.using);
 
 // ------------------------------------------------------------------ game state
