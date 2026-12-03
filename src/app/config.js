@@ -45,6 +45,7 @@ export const LIVE = {
     bounds: 14, // m the focus may stray outside the active lot
     tapSlop: 10, // px of movement that still counts as a tap
     longPress: 520, // ms
+    wallsUp: { pitch: 0.62 }, // walls up: the camera keeps above this tilt (rad) to look over them
   },
   render: {
     assets: 'assets/', // where public/assets is served, relative to the page (works under /life_simulator/ on Pages)
