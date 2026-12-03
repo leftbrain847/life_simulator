@@ -37,7 +37,7 @@ export function openPie(host, opts) {
       <button class="nb-pie-hub" data-a="close" aria-label="Close">${opts.hubHtml || icon('close')}</button>
       ${opts.title ? `<div class="nb-pie-name">${esc(opts.title)}</div>` : ''}</div>
       ${list.map((it, i) => `<button class="nb-pie-item ${it.disabled ? 'dis' : ''} ${it.more ? 'more' : ''}" data-i="${i}" style="left:${L.items[i].x}px;top:${L.items[i].y}px;--fx:${-L.items[i].dx}px;--fy:${-L.items[i].dy}px;animation-delay:${i * 22}ms" ${it.disabled ? `title="${esc(it.disabled)}"` : ''}>
-        <span class="pi">${icon(it.more ? 'more' : actionIcon({ interaction: it.id }))}</span><span>${esc(it.label)}${it.disabled ? `<br><small>${esc(typeof it.disabled === 'string' ? it.disabled : '')}</small>` : ''}</span></button>`).join('')}`;
+        <span class="pi">${icon(it.more ? 'more' : it.icon || actionIcon({ interaction: it.id }))}</span><span>${esc(it.label)}${it.disabled ? `<br><small>${esc(typeof it.disabled === 'string' ? it.disabled : '')}</small>` : ''}</span></button>`).join('')}`;
     root._list = list;
   };
   const close = () => { root.remove(); removeEventListener('keydown', key); opts.onClose?.(); };

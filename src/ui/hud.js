@@ -52,6 +52,12 @@ export function createHud(host, ctx) {
   host.appendChild(root);
   const $ = (s) => root.querySelector(s);
   const sheet = $('.nb-sheet'), body = $('.nb-body'), queueEl = $('.nb-queue'), toasts = $('.nb-toasts');
+  let insetAt = 0, insetCache = { left: 0, bottom: 0 };
+  function measureInsets() {
+    const r = sheet.getBoundingClientRect(); if (!r.width || getComputedStyle(sheet).display === 'none') return { left: 0, bottom: 0 };
+    if (r.width > innerWidth * 0.9) return { left: 0, bottom: Math.min(r.height, innerHeight * 0.5) }; // phone bottom sheet
+    return { left: r.right < innerWidth * 0.5 && r.height > innerHeight * 0.6 ? r.right : 0, bottom: 0 };
+  }
   let tab = 'needs', lastFunds = null, lastSel = null, needsBuilt = null, queueSig = '', famSig = '', logEl = null, acc = 1;
 
   // phone: the sheet's height positions the queue and toasts above it
@@ -234,9 +240,8 @@ export function createHud(host, ctx) {
     refresh: () => refresh(true),
     /** Canvas pixels covered by the docked sheet: { left, bottom } for view.setInsets. */
     insets() {
-      const r = sheet.getBoundingClientRect(); if (!r.width || getComputedStyle(sheet).display === 'none') return { left: 0, bottom: 0 };
-      if (r.width > innerWidth * 0.9) return { left: 0, bottom: Math.min(r.height, innerHeight * 0.5) }; // phone bottom sheet
-      return { left: r.right < innerWidth * 0.5 && r.height > innerHeight * 0.6 ? r.right : 0, bottom: 0 };
+      const now = performance.now(); if (now - insetAt < 250) return insetCache; insetAt = now;
+      insetCache = measureInsets(); return insetCache;
     },
     openSheet(open = true) { sheet.classList.toggle('collapsed', !open); syncSheet(); refresh(true); },
     setTab(t) { tab = t; needsBuilt = null; refresh(true); },

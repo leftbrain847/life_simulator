@@ -95,9 +95,9 @@ input[type=range].nb-range { width: 100%; accent-color: var(--coral); min-height
 .nb-lot { cursor: pointer; }
 .nb-lot .lotbg { transition: filter .15s; }
 .nb-lot:hover .lotbg { filter: brightness(1.06); }
-.nb-lot.sel .lotring { stroke: var(--coral); stroke-width: 5; }
+.nb-lot.sel .lotring { stroke: var(--coral); stroke-width: 0.7; stroke-dasharray: none; }
 .nb-lot.dim { opacity: .45; }
-.nb-lot.pulse .lotring { stroke: var(--mint); stroke-width: 5; animation: nb-pulse 1.2s ease-in-out infinite; }
+.nb-lot.pulse .lotring { stroke: var(--mint); stroke-width: 0.6; stroke-dasharray: none; animation: nb-pulse 1.2s ease-in-out infinite; }
 @keyframes nb-pulse { 50% { stroke-opacity: .3; } }
 .nb-hood-info { position: absolute; z-index: 3; width: min(380px, calc(100% - 24px)); right: calc(12px + var(--sar)); bottom: calc(12px + var(--sab)); padding: 16px; animation: nb-pop .2s ease-out; }
 .nb-hood-info h2 { margin: 0; font-size: 20px; }
@@ -112,6 +112,7 @@ input[type=range].nb-range { width: 100%; accent-color: var(--coral); min-height
 /* ---------- live HUD */
 .nb-hud { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
 .nb-hud > * { pointer-events: auto; }
+.nb-hud.mode-build .nb-queue, .nb-hud.mode-buy .nb-queue, .nb-hud.mode-build .nb-paused-banner, .nb-hud.mode-buy .nb-paused-banner { display: none; }
 .nb-top { position: absolute; top: calc(10px + var(--sat)); left: calc(10px + var(--sal)); right: calc(10px + var(--sar)); display: flex; gap: 8px; align-items: flex-start; pointer-events: none; }
 .nb-top > * { pointer-events: auto; }
 .nb-clock { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 8px; min-height: var(--tap); }
@@ -177,7 +178,7 @@ input[type=range].nb-range { width: 100%; accent-color: var(--coral); min-height
 .nb-sheet-head .bigp { position: relative; flex: none; }
 .nb-sheet-head .bigp .nb-portrait { display: block; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 4px 10px rgba(0, 0, 0, .15); }
 .nb-sheet-head .grip { position: absolute; top: 5px; left: 50%; width: 38px; height: 5px; border-radius: 5px; background: rgba(42, 47, 69, .16); transform: translateX(-50%); display: none; }
-.nb-family { display: flex; gap: 8px; padding: 0 14px 10px; overflow-x: auto; scrollbar-width: none; }
+.nb-family { display: flex; gap: 8px; padding: 4px 14px 10px; overflow-x: auto; scrollbar-width: none; }
 .nb-family button { position: relative; border: 0; padding: 0; background: none; cursor: pointer; border-radius: 50%; flex: none; width: 44px; height: 44px; }
 .nb-family button .nb-portrait { width: 44px; height: 44px; border-radius: 50%; display: block; box-shadow: 0 0 0 2px #fff; transition: transform .15s; }
 .nb-family button.on .nb-portrait { box-shadow: 0 0 0 3px var(--coral); }
@@ -321,7 +322,6 @@ input[type=range].nb-range { width: 100%; accent-color: var(--coral); min-height
   .nb-modehost { bottom: calc(64px + var(--sab)); left: 6px; right: 6px; }
   .nb-paused-banner { top: calc(60px + var(--sat)); }
   .nb-hud.mode-build .nb-sheet, .nb-hud.mode-buy .nb-sheet { display: none; }
-  .nb-hud.mode-build .nb-queue, .nb-hud.mode-buy .nb-queue { display: none; }
 }
 @media (max-width: 380px) { .nb-clock .d { display: none; } }
 
@@ -332,8 +332,12 @@ input[type=range].nb-range { width: 100%; accent-color: var(--coral); min-height
   .nb-sheet-head { padding: 8px 12px 6px; }
   .nb-sheet-head .grip { display: none; }
   .nb-sheet .nb-family { padding: 0 12px 6px; }
-  .nb-sheet .nb-minis { display: none !important; }
-  .nb-sheet.collapsed { bottom: auto; width: 230px; }
+  .nb-sheet .nb-minis { display: flex; padding: 0 12px 8px !important; }
+  .nb-sheet:not(.collapsed) .nb-minis { display: none; }
+  .nb-sheet.collapsed { bottom: auto; width: 300px; }
+  .nb-sheet.collapsed .nb-tabs, .nb-sheet.collapsed .nb-body { display: none; }
+  .nb-sheet-head .grip { display: none; }
+  .nb-mini { width: 28px; height: 28px; }
   .nb-sheet.collapsed .nb-family { padding-right: 12px; }
   .nb-sheet:not(.collapsed) .nb-family { padding-right: 12px; }
   .nb-body { max-height: none; flex: 1; padding: 8px 12px; }

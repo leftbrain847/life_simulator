@@ -15,7 +15,7 @@ import { LIVE } from '../app/config.js';
 import { CONFIG } from '../config.js';
 import { skyAt, hourOf, lightDir } from '../app/daylight.js';
 import { createSky, createLighting, createSurroundings } from './scene.js';
-import { createDollhouseRig, createGestures } from './camera.js';
+import { createDollhouseRig, createGestures, bindPointer } from './camera.js';
 import { createPicker } from './pick.js';
 
 const LEVEL_H = CONFIG.lot.wallHeight;
@@ -37,8 +37,8 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(LIVE.camera.fov, 1, LIVE.camera.near, LIVE.camera.far);
-  const rig = createDollhouseRig();
-  const gestures = createGestures(rig);
+  const rig = createDollhouseRig(LIVE.camera);
+  const gestures = createGestures(rig, LIVE.camera);
   const sky = createSky(scene);
   let q = resolveQuality(quality, device);
   const lights = createLighting(scene, { shadowSize: Math.min(q.shadow, BUDGET.shadow) });
@@ -94,19 +94,10 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
 
   // ------------------------------------------------------------------ input: gestures on the canvas
   const view = { canvas, renderer, scene, camera, rig, onTap: null, onLongPress: null, device };
-  const ev = (e) => ({ id: e.pointerId, x: e.clientX, y: e.clientY, button: e.button, pointerType: e.pointerType });
-  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture?.(e.pointerId); gestures.down(ev(e), performance.now()); });
-  canvas.addEventListener('pointermove', (e) => gestures.move(ev(e)));
-  const up = (e) => {
-    const r = gestures.up(ev(e), performance.now());
-    if (r === 'tap' && e.button !== 2) { view.lastTap = { x: e.clientX, y: e.clientY }; const hit = view.pick(e.clientX, e.clientY); if (hit.kind !== 'none') showRipple(hit); view.onTap?.(hit, e); }
-    else if (r === 'long' || (r === 'tap' && e.button === 2)) { const hit = view.pick(e.clientX, e.clientY); view.onLongPress?.(hit, e); }
-  };
-  canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', () => gestures.cancel());
-  // a drag must not count as a click for other modes' click listeners (build/buy)
-  canvas.addEventListener('click', (e) => { if (gestures.dragged) e.stopImmediatePropagation(); }, true);
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); gestures.wheel(e.deltaY * (e.deltaMode === 1 ? 30 : 1)); }, { passive: false });
+  const unbind = bindPointer(canvas, gestures, {
+    tap(e) { view.lastTap = { x: e.clientX, y: e.clientY }; const hit = view.pick(e.clientX, e.clientY); if (hit.kind !== 'none') showRipple(hit); view.onTap?.(hit, e); },
+    long(e) { const hit = view.pick(e.clientX, e.clientY); view.onLongPress?.(hit, e); },
+  });
 
   function showRipple(hit) {
     if (hit.kind === 'ground') { ripple.position.set(hit.x, (hit.level || 0) * LEVEL_H + 0.03, hit.z); rippleT = 0; }
@@ -247,7 +238,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
     render() { if (composer) composer.render(); else renderer.render(scene, camera); },
     /** Daylight info for the HUD and sound: { hour, night, sunUp }. */
     daylight(t) { const hour = hourOf(t); return { hour, night: skyAt(hour).night, sunUp: lightDir(hour).sunUp }; },
-    dispose() { ro.disconnect(); people.dispose?.(); lotView?.dispose?.(); around.dispose(); composer?.dispose?.(); releaseScene(scene); renderer.dispose(); canvas.remove(); },
+    dispose() { unbind(); ro.disconnect(); people.dispose?.(); lotView?.dispose?.(); around.dispose(); composer?.dispose?.(); releaseScene(scene); renderer.dispose(); canvas.remove(); },
   });
   return view;
 }

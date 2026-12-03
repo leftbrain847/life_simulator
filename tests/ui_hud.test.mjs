@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { clockOf, money, needColor, pretty, moodWord, relWord, relationsOf, skillOf, eventsFor, actionLabel } from '../src/ui/format.js';
 import { pieLayout } from '../src/ui/pie.js';
 import { actionIcon, icon, hasIcon } from '../src/ui/icons.js';
-import { createDollhouseRig, createGestures } from '../src/render/camera.js';
+import { createDollhouseRig, createGestures, keyStep } from '../src/render/camera.js';
 import { LIVE } from '../src/app/config.js';
 
 test('clock: day, weekday and 12-hour time from game minutes', () => {
@@ -62,7 +62,7 @@ test('pie layout: items ring the hub and stay on screen', () => {
 });
 
 test('camera rig: limits, follow, easing and save state', () => {
-  const rig = createDollhouseRig();
+  const rig = createDollhouseRig(LIVE.camera);
   rig.setView({ pitch: 9, dist: 1000 });
   assert.equal(rig.goal.pitch, LIVE.camera.pitch.max); assert.equal(rig.goal.dist, LIVE.camera.dist.max);
   rig.setBounds({ minX: 0, maxX: 10, minZ: 0, maxZ: 10 }); rig.setFocus(50, -5);
@@ -72,17 +72,17 @@ test('camera rig: limits, follow, easing and save state', () => {
   rig.follow(() => ({ x: 4, z: 6 })); for (let i = 0; i < 200; i++) v = rig.update(0.05);
   assert.ok(Math.abs(v.look.x - 4) < 1e-3 && Math.abs(v.look.z - 6) < 1e-3);
   rig.pan(30, 0); assert.equal(rig.following, false, 'panning lets go');
-  const s = rig.state; const r2 = createDollhouseRig(); r2.state = s; assert.deepEqual(r2.state, s);
+  const s = rig.state; const r2 = createDollhouseRig(LIVE.camera); r2.state = s; assert.deepEqual(r2.state, s);
 });
 
 test('camera rig: panning right moves the focus to the left of the view', () => {
-  const rig = createDollhouseRig(); rig.setView({ yaw: 0 }); rig.setFocus(0, 0);
+  const rig = createDollhouseRig(LIVE.camera); rig.setView({ yaw: 0 }); rig.setFocus(0, 0);
   rig.pan(100, 0); assert.ok(rig.goal.x < 0 && Math.abs(rig.goal.z) < 1e-9);
   rig.setFocus(0, 0); rig.move(0, 1); assert.ok(rig.goal.z < 0, 'forward is away from the camera');
 });
 
 test('gestures: tap, drag, right-drag rotate, pinch zoom, long press', () => {
-  const rig = createDollhouseRig(), g = createGestures(rig);
+  const rig = createDollhouseRig(LIVE.camera), g = createGestures(rig, LIVE.camera);
   g.down({ id: 1, x: 100, y: 100, button: 0, pointerType: 'mouse' }, 0);
   assert.equal(g.up({ id: 1, x: 102, y: 101 }, 100), 'tap');
   g.down({ id: 1, x: 100, y: 100, button: 0, pointerType: 'mouse' }, 0);
@@ -92,4 +92,17 @@ test('gestures: tap, drag, right-drag rotate, pinch zoom, long press', () => {
   g.move({ id: 2, x: 300, y: 100 }); assert.ok(rig.goal.dist < d, 'spreading fingers zooms in'); g.up({ id: 2 }); assert.equal(g.up({ id: 1 }), null, 'a pinch is not a tap');
   g.down({ id: 3, x: 10, y: 10, pointerType: 'touch' }, 0); assert.equal(g.up({ id: 3, x: 10, y: 10 }, 900), 'long');
   const z = rig.goal.dist; g.wheel(100); assert.ok(rig.goal.dist > z, 'wheel down zooms out');
+});
+
+test('camera rig: runs on its own defaults (game-agnostic)', async () => {
+  const { DOLLHOUSE } = await import('../src/render/camera.js');
+  const rig = createDollhouseRig(); rig.setView({ dist: 1e6 }); assert.equal(rig.goal.dist, DOLLHOUSE.dist.max);
+});
+
+test('camera keys: held actions pan, turn and zoom', () => {
+  const rig = createDollhouseRig(LIVE.camera); rig.setView({ yaw: 0 }); rig.setFocus(0, 0);
+  const d = rig.goal.dist, y = rig.goal.yaw;
+  keyStep(rig, new Set(['right', 'rotL', 'in']), 0.5, LIVE.camera);
+  assert.ok(rig.goal.x > 0); assert.ok(rig.goal.yaw > y); assert.ok(rig.goal.dist < d);
+  keyStep(rig, new Set(), 1); // nothing held: nothing moves
 });

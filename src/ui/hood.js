@@ -131,6 +131,6 @@ export function showHood(host, opts) {
   });
   host.appendChild(root); draw();
   // when choosing, open the first affordable lot so the next step is obvious
-  if (opts.choosing) { const first = [...forSale.values()].find((l) => l.affordable); if (first) showInfo(first.id); }
+  if (opts.choosing) { const first = [...forSale.values()].sort((a, b) => b.furnished - a.furnished).find((l) => l.affordable); if (first) showInfo(first.id); }
   return { root, close: () => { removeEventListener('resize', onResize); root.remove(); } };
 }

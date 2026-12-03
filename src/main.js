@@ -10,6 +10,7 @@ import { createSaves, memoryStorage, loadSettings, saveSettings } from './app/sa
 import { newGame, planOf, moveInNew, onLot, objectsOn, spend, refund, saveMeta } from './app/game.js';
 import { createSound } from './app/sound.js';
 import { createView } from './render/index.js';
+import { keyStep } from './render/camera.js';
 import { showTitle, pickSlot } from './ui/title.js';
 import { showHood } from './ui/hood.js';
 import { createHud } from './ui/hud.js';
@@ -184,7 +185,7 @@ function onWorldTap(hit, e) {
   const target = hit.kind === 'neighbor' ? { kind: 'neighbor', id: hit.id } : hit.kind === 'object' ? { kind: 'object', id: hit.id } : { kind: 'ground', x: hit.x, z: hit.z, level: G.view.level };
   let items = [];
   try { items = M.sim.interactionsFor(w, sel, target) || []; } catch (err) { console.warn('interactionsFor', err); }
-  if (hit.kind === 'neighbor' && hh.members.includes(hit.id)) items = [{ id: '__select', label: `Switch to ${w.neighbors[hit.id].first}` }, ...items];
+  if (hit.kind === 'neighbor' && hh.members.includes(hit.id)) items = [{ id: '__select', label: `Switch to ${w.neighbors[hit.id].first}`, icon: 'live' }, ...items];
   if (!items.length) return;
   let title = '', hub = '';
   if (hit.kind === 'neighbor') { const o = w.neighbors[hit.id]; title = `${o.first} ${o.last || ''}`; hub = portraitSvg(o, 56); }
@@ -293,17 +294,8 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); G.keys.delete(k === '=' ? '+' : k === '_' ? '-' : k); });
 addEventListener('blur', () => G.keys.clear());
-function keyCamera(dt) {
-  if (!G.keys.size) return;
-  const C = LIVE.camera, rig = G.view.rig;
-  let r = 0, f = 0;
-  for (const k of G.keys) { const p = PAN_KEYS[k]; if (p) { r += p[0]; f += p[1]; } }
-  if (r || f) rig.move(r * C.keyPan * rig.goal.dist * dt, f * C.keyPan * rig.goal.dist * dt);
-  if (G.keys.has('q')) rig.rotate(C.keyRotate * dt);
-  if (G.keys.has('e')) rig.rotate(-C.keyRotate * dt);
-  if (G.keys.has('+')) rig.zoom(Math.exp(-C.keyZoom * dt));
-  if (G.keys.has('-')) rig.zoom(Math.exp(C.keyZoom * dt));
-}
+const KEY_ACTION = { w: 'forward', arrowup: 'forward', s: 'back', arrowdown: 'back', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', q: 'rotL', e: 'rotR', '+': 'in', '-': 'out' };
+function keyCamera(dt) { keyStep(G.view.rig, new Set([...G.keys].map((k) => KEY_ACTION[k]).filter(Boolean)), dt, LIVE.camera); }
 
 // ------------------------------------------------------------------ tab hidden: stop the clock, save, hush
 document.addEventListener('visibilitychange', () => {

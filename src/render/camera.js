@@ -1,12 +1,24 @@
 // The dollhouse camera: an orbit round a focus point on the ground, with pan, zoom, tilt limits, follow and easing.
-// Pure maths on plain numbers (no three); src/render/index.js copies pos/look into the three.js camera.
+// Pure maths on plain numbers (no three, no DOM, no game imports): game-agnostic and config-driven, so it can move
+// into 3D_engine as is. The game passes its own config (Neighborhood: LIVE.camera); DOLLHOUSE holds the defaults.
 // Frame: camera position = focus + dist * (sin(yaw) cos(pitch), sin(pitch), cos(yaw) cos(pitch)).
-import { LIVE } from '../app/config.js';
+export const DOLLHOUSE = {
+  dist: { min: 6, max: 70, start: 30 }, // metres from the focus
+  pitch: { min: 0.32, max: 1.42, start: 0.78 }, // radians above the horizon
+  yaw: { start: -0.62 },
+  ease: 9, // 1/s: how fast the camera catches up with its goal
+  panPerPx: 0.0016, // world metres per pixel per metre of distance
+  rotatePerPx: 0.006, // radians per pixel (right/middle mouse drag)
+  tiltPerPx: 0.004,
+  wheelZoom: 0.0012, // zoom per wheel delta unit (exp)
+  tapSlop: 10, // px of movement that still counts as a tap
+  longPress: 520, // ms held still for a long press
+};
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function createDollhouseRig(cfg = LIVE.camera) {
+export function createDollhouseRig(cfg = DOLLHOUSE) {
   const goal = { x: 0, y: 0, z: 0, yaw: cfg.yaw.start, pitch: cfg.pitch.start, dist: cfg.dist.start };
   const cur = { ...goal };
   let bounds = null, follow = null, snapNext = true;
@@ -69,7 +81,7 @@ export function createDollhouseRig(cfg = LIVE.camera) {
  * One finger or left mouse: pan. Right or middle mouse: rotate (x) and tilt (y). Two fingers: pinch zoom, twist
  * rotate, move together to pan. Returns 'tap' from up() when the pointer barely moved (a tap or click).
  */
-export function createGestures(rig, cfg = LIVE.camera) {
+export function createGestures(rig, cfg = DOLLHOUSE) {
   const pts = new Map();
   let mode = null, last = null, moved = 0, startAt = 0;
   const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
@@ -107,4 +119,37 @@ export function createGestures(rig, cfg = LIVE.camera) {
     cancel() { pts.clear(); mode = null; },
     wheel(deltaY) { rig.zoom(Math.exp(deltaY * cfg.wheelZoom)); },
   };
+}
+
+/**
+ * Wire pointer and wheel events on an element to gestures (the only DOM part). handlers: { tap(e), long(e) }; a right
+ * click counts as a long press (context action). A drag never reaches other click listeners on the element.
+ * Returns an unbind function.
+ */
+export function bindPointer(el, gestures, handlers = {}) {
+  const ev = (e) => ({ id: e.pointerId, x: e.clientX, y: e.clientY, button: e.button, pointerType: e.pointerType });
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  const on = {
+    pointerdown: (e) => { el.setPointerCapture?.(e.pointerId); gestures.down(ev(e), now()); },
+    pointermove: (e) => gestures.move(ev(e)),
+    pointerup: (e) => { const r = gestures.up(ev(e), now()); if (r === 'tap' && e.button !== 2) handlers.tap?.(e); else if (r === 'long' || r === 'tap') handlers.long?.(e); },
+    pointercancel: () => gestures.cancel(),
+    contextmenu: (e) => e.preventDefault(),
+  };
+  const click = (e) => { if (gestures.dragged) e.stopImmediatePropagation(); };
+  const wheel = (e) => { e.preventDefault(); gestures.wheel(e.deltaY * (e.deltaMode === 1 ? 30 : 1)); };
+  for (const [k, f] of Object.entries(on)) el.addEventListener(k, f);
+  el.addEventListener('click', click, true); el.addEventListener('wheel', wheel, { passive: false });
+  return () => { for (const [k, f] of Object.entries(on)) el.removeEventListener(k, f); el.removeEventListener('click', click, true); el.removeEventListener('wheel', wheel); };
+}
+
+/** Keyboard camera: held is a Set of actions ('left','right','forward','back','rotL','rotR','in','out'); call each frame. */
+export function keyStep(rig, held, dt, cfg = { keyPan: 0.9, keyRotate: 1.8, keyZoom: 1.6 }) {
+  if (!held.size) return;
+  const r = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0), f = (held.has('forward') ? 1 : 0) - (held.has('back') ? 1 : 0);
+  if (r || f) rig.move(r * cfg.keyPan * rig.goal.dist * dt, f * cfg.keyPan * rig.goal.dist * dt);
+  if (held.has('rotL')) rig.rotate(cfg.keyRotate * dt);
+  if (held.has('rotR')) rig.rotate(-cfg.keyRotate * dt);
+  if (held.has('in')) rig.zoom(Math.exp(-cfg.keyZoom * dt));
+  if (held.has('out')) rig.zoom(Math.exp(cfg.keyZoom * dt));
 }
