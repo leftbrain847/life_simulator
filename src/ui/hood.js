@@ -54,7 +54,7 @@ export function showHood(host, opts) {
     }
     const trees = [0.15, 0.85].map((f, i) => `<circle cx="${r.x + r.w * f}" cy="${r.z + (r.flip ? r.d * 0.85 : r.d * 0.15) + i}" r="${1.4 + ((hh >>> i) % 3) * 0.3}" fill="${LIVE.hood.treeGreens[(hh >>> (i + 2)) % 4]}"/>`).join('');
     const label = h ? `<tspan font-weight="900">${esc(h.name)}</tspan>` : sale ? (sale.furnished ? 'Home for sale' : 'Empty lot') : '';
-    const sub = h ? `${h.members.length} ${h.members.length === 1 ? 'Neighbor' : 'Neighbors'}${app.active?.household === hid ? ' · yours' : ''}` : sale ? money(sale.price) : '';
+    const sub = h ? `${h.members.length === 1 ? '1 person' : `${h.members.length} people`}${app.active?.household === hid ? ' · yours' : ''}` : sale ? money(sale.price) : '';
     const ly = P ? r.x + r.w - 5 : r.flip ? r.z + r.d + 2.6 : r.z - 3.4, lx = P ? r.z + r.d / 2 : r.x + r.w / 2;
     return `<g class="nb-lot ${sel === id ? 'sel' : ''} ${dim ? 'dim' : ''} ${pulse ? 'pulse' : ''}" data-lot="${id}"><g ${P ? 'transform="matrix(0 1 1 0 0 0)"' : ''}>
       <rect class="lotbg" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}" rx="1.2" fill="${h ? '#8fcf6c' : sale?.furnished ? '#a6d98a' : '#c4e3a8'}"/>
@@ -86,7 +86,8 @@ export function showHood(host, opts) {
     </div>
     <div class="nb-hood-map"></div>
     <div class="nb-hood-bar">${opts.choosing ? `<button class="nb-btn ghost nb-card" data-a="cancelchoose">${icon('close')} Cancel</button>` : `<button class="nb-btn primary big" data-a="create">${icon('plus')} New household</button>`}</div>
-    ${opts.choosing ? `<div class="nb-hood-hint nb-card">${icon('home')} Choose a home for the ${esc(opts.choosing.name)} household · ${money(opts.startFunds)}</div>` : ''}`;
+    ${opts.choosing ? `<div class="nb-hood-hint nb-card">${icon('home')} Choose a home for the ${esc(opts.choosing.name)} household · ${money(opts.startFunds)}</div>`
+    : !app.active ? `<div class="nb-hood-hint nb-card">${icon('people')} Tap a family to play them, or start your own with New household</div>` : ''}`;
   const map = root.querySelector('.nb-hood-map');
   let info = null;
   const draw = () => { const r = map.getBoundingClientRect(); P = r.height > r.width * 1.15; vb = vbOf(); map.innerHTML = mapSvg(); };
@@ -102,7 +103,7 @@ export function showHood(host, opts) {
       const mem = membersOf(world, hid);
       info.innerHTML = `<div class="nb-row"><div class="nb-grow"><h2>The ${esc(h.name)} household</h2><div class="nb-muted" style="font-weight:700;font-size:13px">${esc(lot.name || id)}</div></div><button class="nb-iconbtn" data-a="close" style="box-shadow:none">${icon('close')}</button></div>
         <div class="members">${mem.map((n) => `<div class="member">${portraitSvg(n, 52)}<span>${esc(n.first)}</span><small class="nb-muted">${AGE_LABEL[n.age] || ''}</small></div>`).join('')}</div>
-        <div class="facts"><span class="nb-fact">${icon('money')} ${money(h.funds)}</span><span class="nb-fact">${mem.length} ${mem.length === 1 ? 'Neighbor' : 'Neighbors'}</span></div>
+        <div class="facts"><span class="nb-fact">${icon('money')} ${money(h.funds)}</span><span class="nb-fact">${mem.length === 1 ? '1 person' : `${mem.length} people`}</span></div>
         ${opts.choosing ? '<div class="nb-muted">Someone already lives here.</div>' : `<button class="nb-btn primary big" style="width:100%" data-a="play" data-h="${hid}">${icon('play1')} Play the ${esc(h.name)}s</button>`}`;
     } else if (sale) {
       const can = !opts.choosing || sale.affordable;

@@ -55,6 +55,13 @@ export const LIVE = {
       grade: { sat: 1.12, contrast: 1.05, warm: 0.035, vig: 0.22 },
     },
     shadowSpan: 26, // m: half-size of the sun's shadow box around the focus
+    // ambient motion: tree crowns sway (m of lean per m of height), cloud shadows drift over the grass
+    motion: {
+      sway: 0.05, swaySpeed: 1.1,
+      clouds: { scale: 0.055, speed: 0.04, wind: [1.0, 0.45], cover: 0.5, soft: 0.2, strength: 0.24 },
+    },
+    // the colour grade warms towards sunrise and sunset (added to look.grade.warm by how low the sun is)
+    goldenWarm: 0.05,
     maxLampLights: { phone: 2, desktop: 6 },
     ghost: { ok: '#5fd39a', bad: '#ff6b6b', opacity: 0.45 },
     puddle: '#8fc8e8', // the sim's puddles (they have no furniture mesh)
@@ -101,9 +108,15 @@ export const LIVE = {
   },
   ui: {
     toastSeconds: 4.5,
+    // events that only go to the notifications log (they happen often and need nothing from the player)
+    quietEvents: ['visitor_leaves', 'meal', 'repaired', 'bills_paid', 'pay'],
+    maxToastsPerBatch: 3,
+    wantMergeSeconds: 4, // wants done within this many real seconds add up in one toast
     logMax: 80,
     pieRadius: { phone: 112, desktop: 124 },
-    piePage: 8,
+    piePage: 6, // choices per page before the More item
+    sidePanelInset: 0.45, // a left panel taller than this share of the screen shifts the camera's frame right
+    pieKeepDisabled: 2, // greyed-out choices kept (with their reason) when others are possible
     pieItemWidth: { phone: 150, desktop: 170 }, // px; labels wrap to two lines inside it
     needColors: ['#e5484d', '#f08c3a', '#f4c542', '#9ccf4f', '#3fbf74'], // 0 .. 100
     portraitColors: ['#ffb38a', '#9fd3c7', '#c3b1e1', '#ffd57e', '#a7c7e7', '#f4a6b8'],

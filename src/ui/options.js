@@ -13,7 +13,7 @@ export function openOptions(host, opts) {
     m.card.innerHTML = `<div class="nb-row"><h2 class="nb-grow">Options</h2><button class="nb-iconbtn" data-a="x" style="box-shadow:none" aria-label="Close">${icon('close')}</button></div>
       <h3>Graphics</h3>
       <div class="nb-opt"><span>Quality</span><div class="nb-seg">${['auto', 'low', 'medium', 'high'].map((q) => `<button data-q="${q}" class="${s.quality === q ? 'on' : ''}">${q[0].toUpperCase() + q.slice(1)}</button>`).join('')}</div></div>
-      ${opts.inGame ? `<h3>Gameplay</h3>${sw('autonomy', 'Free will', 'Neighbors look after themselves when idle')}${sw('aging', 'Aging', 'Neighbors grow up and grow old')}` : ''}
+      ${opts.inGame ? `<h3>Gameplay</h3>${sw('autonomy', 'Free will', 'People look after themselves when idle')}${sw('aging', 'Aging', 'People grow up and grow old')}` : ''}
       <h3>Sound</h3>
       <div class="nb-opt"><span>Sound</span><button class="nb-switch ${!s.muted ? 'on' : ''}" data-k="muted" data-inv="1" role="switch" aria-label="Sound"></button></div>
       <div class="nb-opt"><span>Volume</span><input class="nb-range" type="range" min="0" max="1" step="0.05" value="${s.volume}" data-r="volume" style="flex:1.4"></div>

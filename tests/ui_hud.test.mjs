@@ -1,8 +1,8 @@
 // HUD helpers (no DOM): clock text, money, need colours, relationships, pie layout, camera rig and gestures.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockOf, money, needColor, pretty, moodWord, relWord, relationsOf, skillOf, eventsFor, actionLabel } from '../src/ui/format.js';
-import { pieLayout } from '../src/ui/pie.js';
+import { clockOf, money, needColor, pretty, moodWord, relWord, relationsOf, skillOf, eventsFor, actionLabel, toastPlan } from '../src/ui/format.js';
+import { pieLayout, pieChoices } from '../src/ui/pie.js';
 import { actionIcon, icon, hasIcon } from '../src/ui/icons.js';
 import { createDollhouseRig, createGestures, keyStep } from '../src/render/camera.js';
 import { LIVE } from '../src/app/config.js';
@@ -118,4 +118,40 @@ test('camera keys: held actions pan, turn and zoom', () => {
   keyStep(rig, new Set(['right', 'rotL', 'in']), 0.5, LIVE.camera);
   assert.ok(rig.goal.x > 0); assert.ok(rig.goal.yaw > y); assert.ok(rig.goal.dist < d);
   keyStep(rig, new Set(), 1); // nothing held: nothing moves
+});
+
+test('pie choices: a shared reason becomes one note; possible choices first; a couple of other greyed ones stay', () => {
+  const busy = (id) => ({ id, label: id, disabled: 'Busy talking' });
+  const r = pieChoices([busy('chat'), { id: '__select', label: 'Switch' }, busy('hug'), busy('joke'), { id: 'wave', label: 'Wave', disabled: 'Too far' }, { id: 'x', label: 'X', disabled: 'Too tired' }, { id: 'y', label: 'Y', disabled: 'Not now' }]);
+  assert.equal(r.note, 'Busy talking');
+  assert.deepEqual(r.items.map((i) => i.id), ['__select', 'wave', 'x']);
+  assert.equal(r.hidden, 4);
+  // nothing shared: no note, everything possible stays
+  const s = pieChoices([{ id: 'a', label: 'A' }, { id: 'b', label: 'B', disabled: 'Too tired' }]);
+  assert.equal(s.note, '');
+  assert.deepEqual(s.items.map((i) => i.id), ['a', 'b']);
+  // all busy: just the note
+  const t = pieChoices([busy('a'), busy('b')]);
+  assert.deepEqual([t.note, t.items.length], ['Busy talking', 0]);
+});
+
+test('toasts: quiet kinds go to the log only, wants in one batch add up, repeats show once', () => {
+  const p = toastPlan([
+    { kind: 'want', who: 'a', text: '"Shower" done! +50 points', points: 50 },
+    { kind: 'meal', who: 'a', text: 'Tess made Stew.' },
+    { kind: 'want', who: 'b', text: '"Chat" done! +75 points', points: 75 },
+    { kind: 'broken', who: null, text: 'The toilet broke.' },
+    { kind: 'broken', who: null, text: 'The toilet broke.' },
+  ], { quiet: ['meal'] });
+  assert.deepEqual(p.map((x) => [x.kind, x.quiet]), [['want', false], ['meal', true], ['broken', false]]);
+  assert.equal(p[0].text, '2 wants done! +125 points');
+  assert.equal(p[0].who, null);
+});
+
+test('pie columns leave room above the top row for the name and note', () => {
+  const L = pieLayout(3, 200, 120, 112, 390, 844, 70, 150);
+  const top = Math.min(...L.items.map((i) => i.y)) - L.cy;
+  assert.ok(L.labelY != null && L.labelY + 26 + 24 <= top - 22, `name ${L.labelY} above row ${top}`);
+  assert.ok(L.cy + L.labelY >= 0, 'name on screen');
+  assert.equal(pieLayout(4, 600, 400, 112, 1200, 800).labelY, null);
 });

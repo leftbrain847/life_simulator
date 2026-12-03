@@ -94,3 +94,25 @@ export function careerInfo(c) {
     pay: c.dailyPay ?? c.pay ?? null, performance: Math.max(-100, Math.min(100, c.performance || 0)), next: c.next || null,
   };
 }
+
+/**
+ * Which of a batch of the household's events pop up and how: kinds in cfg.quiet only go to the log; several wants
+ * done in one batch become one line with the points added up; the same sentence twice shows once.
+ * Returns [{ text, kind, who, quiet, points? }] in order.
+ */
+export function toastPlan(events, cfg = { quiet: [] }) {
+  const out = [], seen = new Set();
+  let want = null;
+  for (const e of events) {
+    const text = e.text || pretty(e.kind);
+    if (seen.has(text)) continue; seen.add(text);
+    const who = Array.isArray(e.who) ? e.who[0] : e.who;
+    if (e.kind === 'want') {
+      if (!want) { want = { text, kind: 'want', who, quiet: false, points: e.points || 0, n: 1 }; out.push(want); }
+      else { want.n++; want.points += e.points || 0; want.who = null; want.text = `${want.n} wants done! +${want.points} points`; }
+      continue;
+    }
+    out.push({ text, kind: e.kind, who, quiet: cfg.quiet.includes(e.kind) });
+  }
+  return out;
+}
