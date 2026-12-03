@@ -10,7 +10,22 @@ import { LIVE } from '../app/config.js';
  */
 export function pieLayout(n, cx, cy, r, w, h, m = 70, itemW = 150) {
   const half = itemW / 2;
-  const x = Math.max(r * 1.35 + half + 8 - (w < 500 ? r * 0.5 : 0), Math.min(w - r * 1.35 - half - 8 + (w < 500 ? r * 0.5 : 0), cx));
+  // many choices, or a narrow screen: two columns either side of the hub, so labels never overlap or leave the screen
+  if (n > 6 || w < 500) {
+    const rows = Math.ceil(n / 2), hub = r * 0.5;
+    const off = Math.max(half + 8, Math.min(half + hub + 10, w / 2 - half - 6));
+    const x = Math.max(off + half + 6, Math.min(w - off - half - 6, cx));
+    const span = (rows - 1) * m;
+    const y = Math.max(span / 2 + m * 0.6, Math.min(h - span / 2 - m * 0.6, cy));
+    const items = [];
+    for (let i = 0; i < n; i++) {
+      const right = i >= rows, row = right ? i - rows : i;
+      const dx = right ? off : -off, dy = -span / 2 + row * m;
+      items.push({ x: x + dx, y: y + dy, dx, dy });
+    }
+    return { cx: x, cy: y, items };
+  }
+  const x = Math.max(r * 1.35 + half + 8, Math.min(w - r * 1.35 - half - 8, cx));
   const y = Math.max(r + m * 0.5, Math.min(h - r - m * 0.5, cy));
   const items = [];
   for (let i = 0; i < n; i++) {

@@ -2,6 +2,7 @@
 // gluing sim, render and ui. Fixed-step sim at CONFIG.time.speeds, neighbors drawn between steps, pause when the tab
 // is hidden, Live / Buy / Build modes, autosave to localStorage.
 import './ui/styles.css';
+import './ui/build.css'; // build.js leaves its stylesheet to the page
 import { CONFIG } from './config.js';
 import { LIVE } from './app/config.js';
 import * as M from './app/modules.js';

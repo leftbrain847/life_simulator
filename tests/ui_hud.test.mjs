@@ -56,8 +56,21 @@ test('pie layout: items ring the hub and stay on screen', () => {
   for (const [x, y] of [[5, 5], [385, 840], [200, 400]]) {
     const L = pieLayout(8, x, y, 112, 390, 844, 70, 130);
     assert.equal(L.items.length, 8);
-    for (const it of L.items) { assert.ok(it.x - 65 >= -1 - 112 * 0.5 && it.x + 65 <= 391 + 112 * 0.5, `x ${it.x}`); assert.ok(it.y >= 0 && it.y <= 844, `y ${it.y}`); }
+    for (const it of L.items) { assert.ok(it.x - 65 >= 0 && it.x + 65 <= 390, `x ${it.x}`); assert.ok(it.y >= 0 && it.y <= 844, `y ${it.y}`); }
     assert.ok(L.items[0].y < L.cy, 'the first item is at the top');
+  }
+});
+
+test('pie layout: no two choices overlap, on a phone or a desktop, few or many', () => {
+  for (const [w, h, itemW, r] of [[390, 844, 130, 112], [844, 390, 160, 124], [1440, 900, 160, 124]]) {
+    for (const n of [2, 4, 6, 9]) {
+      const L = pieLayout(n, w * 0.8, h * 0.85, r, w, h, 70, itemW);
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const a = L.items[i], b = L.items[j];
+        assert.ok(Math.abs(a.x - b.x) >= itemW - 1 || Math.abs(a.y - b.y) >= 60, `${w}x${h} n=${n}: ${i} and ${j} overlap`);
+      }
+      for (const it of L.items) assert.ok(it.x - itemW / 2 >= 0 && it.x + itemW / 2 <= w && it.y - 30 >= 0 && it.y + 30 <= h, `${w}x${h} n=${n}: off screen`);
+    }
   }
 });
 

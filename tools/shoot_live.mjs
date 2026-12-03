@@ -15,7 +15,9 @@ for (const [name, w, h, touch] of sizes) {
   await page.screenshot({ path: `${out}/${name}_1_title.png` });
   await page.click('[data-a=new]'); await page.waitForTimeout(600);
   await page.screenshot({ path: `${out}/${name}_2_hood.png` });
-  await page.click('[data-lot]'); await page.waitForTimeout(300);
+  // a lot someone lives on (the first lots may be for sale)
+  const home = await page.evaluate(() => { const w = window.__nb.G.world; return Object.values(w.households).find((h) => h.lot)?.lot; });
+  await page.click(`g.nb-lot[data-lot="${home}"]`); await page.waitForTimeout(300);
   await page.screenshot({ path: `${out}/${name}_3_hood_info.png` });
   await page.click('[data-a=play]'); await page.waitForTimeout(1500); await page.evaluate(() => { window.__nb.G.world.t = 12 * 60 + 10; }); await page.waitForTimeout(2500);
   await page.screenshot({ path: `${out}/${name}_4_live.png` });
