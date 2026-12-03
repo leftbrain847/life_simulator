@@ -6,7 +6,7 @@
 // below replaces it with a per-wall rule: in Cutaway a wall drops when the camera looks at its face squarely enough
 // (|cos| > WALLS.face) and the side away from the camera is a room, so you see into rooms but outside walls with only
 // yard behind them stay up. The drawing (vertex heights clamped and eased, nothing rebuilt) follows world_builder
-// web/room_cut.js and lives in src/render/lot_view.js.
+// web/room_cut.js and lives in src/lot_view.js.
 
 export const WALLS = {
   modes: ['up', 'cutaway', 'down'],

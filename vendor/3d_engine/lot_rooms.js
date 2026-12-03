@@ -1,7 +1,7 @@
 // Rooms: enclosed regions found by flood fill. Each tile is split into four triangles (N, E, S, W) by its diagonals so
 // 45-degree walls bound rooms exactly. A region touching the lot edge is outdoors; every other region is a room.
-import { LOT } from './config.js';
-import { unitMap, tileKey, itemOf, listObjects, footprintRect, tagsOf, EPS } from './geom.js';
+import { LOT } from './lot_config.js';
+import { unitMap, tileKey, itemOf, listObjects, footprintRect, tagsOf, EPS } from './lot_geom.js';
 
 const N = 0, E = 1, S = 2, W = 3;
 const OUT = -1;

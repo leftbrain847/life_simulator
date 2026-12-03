@@ -1,10 +1,10 @@
 // Walking: a 0.5 m grid per level that honours walls (doors are gaps, windows are solid), objects, stairs, trees and
 // fences, and A* paths on it with 8-way moves that never cut a corner.
-import { LOT } from './config.js';
+import { LOT } from './lot_config.js';
 import {
   EPS, itemOf, footprintRect, listObjects, layerOf, solidPieces, segTouch, pointSegDist, tileKey, spotsWorld,
-} from './geom.js';
-import { stairsRect, stairsEnds } from './model.js';
+} from './lot_geom.js';
+import { stairsRect, stairsEnds } from './lot_model.js';
 
 // direction order: E, W, S, N, SE, SW, NE, NW (bit i of moves[cell])
 export const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
