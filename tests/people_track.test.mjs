@@ -53,3 +53,11 @@ test('mood colour runs red, amber, green and clamps', () => {
   assert.equal(moodColor(-500), moodColor(-100)); assert.equal(moodColor(undefined), moodColor(0));
   assert.match(moodColor(37), /^#[0-9a-f]{6}$/);
 });
+
+test('once the sim says they are doing their action, a drifting track does not walk', async () => {
+  const { isMoving } = await import('../src/render/people/track.js');
+  const tr = { x: 0, y: 0, z: 0, yaw: 0, speed: 0.3 };
+  assert.equal(isMoving({ action: { anim: 'shower', phase: 'walk' } }, tr), true);
+  assert.equal(isMoving({ action: { anim: 'shower', phase: 'do' } }, tr), false);
+  assert.equal(animOf({ action: { anim: 'shower', phase: 'do' } }, tr), 'shower');
+});
