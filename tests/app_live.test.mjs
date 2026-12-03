@@ -188,3 +188,4 @@ test('mergeStatic: meshes sharing a material become one draw with the same trian
   const after = new THREE.Box3().setFromObject(root);
   assert.ok(after.min.distanceTo(before.min) < 1e-5 && after.max.distanceTo(before.max) < 1e-5, 'same place');
 });
+

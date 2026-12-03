@@ -14,7 +14,7 @@ import { makeComposer } from '../../vendor/3d_engine/look.js';
 import { LIVE } from '../app/config.js';
 import { CONFIG } from '../config.js';
 import { skyAt, hourOf, lightDir, goldenOf } from '../app/daylight.js';
-import { createSky, createLighting, createSurroundings, animateLotView } from './scene.js';
+import { createSky, createLighting, createSurroundings, animateLotView, mergeStatic } from './scene.js';
 import { createDollhouseRig, createGestures, bindPointer } from './camera.js';
 import { createPicker } from './pick.js';
 import { placeTransform, objectElevation } from '../content/catalog.js';
@@ -53,7 +53,13 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
   scene.fog = new THREE.Fog('#cfe2f0', 70, 330);
   const lotRoot = new THREE.Group(); lotRoot.name = 'activeLot'; scene.add(lotRoot);
   const objRoot = new THREE.Group(); objRoot.name = 'objects'; scene.add(objRoot);
+  // furniture batch: still parts of still objects, merged across the lot by material (one draw per material instead of
+  // one per piece); the originals stay in place on a pick-only layer, so taps and states work as before
+  const batchRoot = new THREE.Group(); batchRoot.name = 'objectBatch'; scene.add(batchRoot);
+  let batchDirty = true;
+  const PICK_LAYER = 1;
   const people = M.people.createPeople(scene, { base: LIVE.render.assets, device, levelHeight: LEVEL_H });
+  const neighborsRoot = scene.getObjectByName('neighbors');
   const objects = new Map(); // id -> { group, sig, state }
   let lotView = null, lot = null, level = 0, walls = 'cutaway', composer = null, selected = null, w = 1, h = 1;
 
@@ -136,20 +142,54 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
         group.position.set(p.x, p.y, p.z); group.rotation.y = p.rotY;
         group.userData.objectId = o.id; group.userData.level = o.level || 0;
         // on phones only furniture of some height casts a shadow (low and small things add draws to the shadow pass)
-        const casts = device !== 'phone' || new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3()).y >= LIVE.render.phoneShadowMinHeight;
+        const casts = device !== 'phone' || LIVE.render.phoneShadows.furniture;
         group.traverse((m) => { if (m.isMesh) { m.castShadow = casts && m.castShadow !== false; m.receiveShadow = true; } });
-        objRoot.add(group);
+        objRoot.add(group); batchDirty = true;
         rec = { group, sig: key, state: '', item };
         objects.set(o.id, rec);
       }
       const vs = visualState(o, rec.item, { night }), st = visualKey(vs);
-      if (st !== rec.state) { rec.state = st; try { M.furniture.furnitureState?.(rec.group, vs, rec.item); } catch (err) { console.warn('furnitureState', o.item, err); } }
+      if (st !== rec.state) { rec.state = st; batchDirty = true; try { M.furniture.furnitureState?.(rec.group, vs, rec.item); } catch (err) { console.warn('furnitureState', o.item, err); } }
       rec.group.visible = (o.level || 0) <= level;
       // ceiling fixtures: hide the body (meshes only, so the lamp keeps lighting the room) when the walls are not up
       const body = fixtureShown(rec.item, walls);
       if (rec.body !== body) { rec.body = body; rec.group.traverse((m) => { if (m.isMesh) m.visible = body; }); }
     }
-    for (const [id, rec] of objects) if (!seen.has(id)) { objRoot.remove(rec.group); M.furniture.forgetFurniture?.(rec.group); disposeGroup(rec.group); objects.delete(id); }
+    for (const [id, rec] of objects) if (!seen.has(id)) { objRoot.remove(rec.group); M.furniture.forgetFurniture?.(rec.group); disposeGroup(rec.group); objects.delete(id); batchDirty = true; }
+    if (batchDirty && LIVE.render.batchFurniture[device]) rebatch();
+  }
+  // the batch shares one material per finish (maps, roughness, ...) and carries each part's colour in its vertices, so
+  // a blue chair and a red one still merge
+  const finishes = new Map();
+  const uid = (t) => t?.uuid || '';
+  function tinted(geo, mat) {
+    if (!mat?.isMeshStandardMaterial || mat.vertexColors || geo.attributes.color) return [geo, mat];
+    const k = [mat.type, uid(mat.map), uid(mat.normalMap), uid(mat.roughnessMap), uid(mat.metalnessMap), uid(mat.aoMap), uid(mat.emissiveMap), uid(mat.envMap), mat.roughness, mat.metalness, mat.side, mat.flatShading, mat.envMapIntensity, mat.emissive?.getHex(), mat.emissiveIntensity, mat.normalScale?.x, mat.clearcoat ?? '', mat.sheen ?? ''].join('|');
+    if (!finishes.has(k)) { const f = mat.clone(); f.color.set(0xffffff); f.vertexColors = true; finishes.set(k, f); }
+    const g = geo.clone(), n = g.attributes.position.count, col = new Float32Array(n * 3), c = mat.color;
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return [g, finishes.get(k)];
+  }
+  /** Rebuild the furniture batch: objects showing a state (on, dirty, broken...) and ceiling fixtures stay unbatched. */
+  function rebatch() {
+    batchDirty = false;
+    for (const c of [...batchRoot.children]) { batchRoot.remove(c); c.geometry.dispose(); }
+    const host = new THREE.Group(); // mergeStatic works in its root's space: the scene's
+    const meshes = [];
+    for (const rec of objects.values()) {
+      const still = !rec.state && !rec.item?.ceiling && rec.group.visible;
+      const live = still ? new Set(Object.values(rec.group.userData.parts || {}).flat()) : null;
+      rec.group.traverse((m) => {
+        if (!m.isMesh) return;
+        const take = still && m.visible && !m.isInstancedMesh && !live.has(m) && !m.name && !m.userData.tick && !m.material?.transparent;
+        if (take) { m.layers.set(PICK_LAYER); meshes.push(m); } else m.layers.set(0);
+      });
+    }
+    // clones placed where the originals are (world space; the batch root sits at the origin)
+    for (const m of meshes) { const c = new THREE.Mesh(...tinted(m.geometry, m.material)); c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; m.updateWorldMatrix(true, false); c.matrixAutoUpdate = false; c.matrix.copy(m.matrixWorld); host.add(c); }
+    mergeStatic(host);
+    for (const c of [...host.children]) { host.remove(c); if (c.name === 'merged') batchRoot.add(c); else { const k = new THREE.Mesh(c.geometry.clone().applyMatrix4(c.matrix), c.material); k.castShadow = c.castShadow; k.receiveShadow = c.receiveShadow; batchRoot.add(k); } }
   }
   function fallbackBox(item) {
     const g = new THREE.Group(); const [fw, fd] = item?.footprint || [1, 1];
@@ -193,7 +233,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
         const m = LIVE.camera.bounds;
         rig.setBounds({ minX: -m, maxX: lot.w + m, minZ: -m, maxZ: lot.d + m });
       }
-      for (const rec of objects.values()) { objRoot.remove(rec.group); disposeGroup(rec.group); }
+      for (const rec of objects.values()) { objRoot.remove(rec.group); disposeGroup(rec.group); } batchDirty = true;
       objects.clear(); syncObjects(curWorld, objs || []);
     },
     /** Rebuild the lot meshes after a build-mode edit. */
@@ -203,7 +243,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
     setObjects(objs) { syncObjects(curWorld, objs); },
     setWalls(m) { walls = m; lotView?.setWalls?.(m); },
     get walls() { return walls; },
-    setLevel(n) { level = n; lotView?.setLevel?.(n); for (const rec of objects.values()) rec.group.visible = rec.group.userData.level <= n; },
+    setLevel(n) { level = n; batchDirty = true; lotView?.setLevel?.(n); for (const rec of objects.values()) rec.group.visible = rec.group.userData.level <= n; },
     get level() { return level; },
     /** Pixels of canvas covered by docked HUD panels (the focus centres in the rest). */
     setInsets(next) { const l = Math.round(next.left || 0), b = Math.round(next.bottom || 0); if (l === insets.left && b === insets.bottom) return; insets = { left: l, bottom: b }; applyInsets(); },
@@ -259,6 +299,8 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       M.furniture.animateFurniture?.(performance.now() / 1000, camera);
       columns = Object.values(world.neighbors || {}).filter((n) => n.pos && !n.away && !n.deceased && (n.at ?? n.lot) === lot?.id).map((n) => ({ id: n.id, x: n.pos.x, y: (n.pos.level || 0) * LEVEL_H, z: n.pos.z, height: n.age === 'child' ? 1.2 : 1.75 }));
       try { people.sync(world, dt); } catch (err) { if (!view._warned) { console.warn('people.sync', err); view._warned = true; } }
+      // phones: Neighbors cast no sun shadow (figures are built over time, so look again now and then)
+      if (device === 'phone' && !LIVE.render.phoneShadows.neighbors) neighborsRoot?.traverse((o) => { if (o.isMesh) o.castShadow = false; });
       placeLamps(s.night);
       // selection ring
       const f = selected && people.figureOf?.(selected);
