@@ -47,6 +47,7 @@ export const LIVE = {
     longPress: 520, // ms
   },
   render: {
+    assets: 'assets/', // where public/assets is served, relative to the page (works under /life_simulator/ on Pages)
     quality: { low: { ao: false, post: false, shadow: 1024, dpr: 1 }, medium: { ao: false, post: true, shadow: 2048, dpr: 1.25 }, high: { ao: true, post: true, shadow: 2048, dpr: 1.75 } },
     exposure: 1.08,
     look: {
