@@ -66,8 +66,9 @@ export function newId(world, prefix) { return `${prefix}${world.nextId++}`; }
 // UI notification. kind: promotion, birthday, friend, fire, bills, baby, want, ... who: neighbor id or null
 // an event is a kind plus plain parameters; its sentence comes from the text table (textKey, default the kind)
 export function emit(world, kind, who, params = {}, textKey = kind) {
-  if (typeof params === 'string') params = { text: params };
-  const text = params.text ?? eventText(world, textKey, { ...params, who: who ?? null });
+  // a plain string is still accepted as ready-made text (older call sites and tools)
+  const text = typeof params === 'string' ? params : eventText(world, textKey, { ...params, who: who ?? null });
+  if (typeof params === 'string') params = {};
   const ev = { ...params, n: ++world.eventSeq, t: world.t, kind, who: who ?? null, text };
   world.events.push(ev);
   if (world.events.length > SIM.maxEvents) world.events.splice(0, world.events.length - SIM.maxEvents);
@@ -196,7 +197,7 @@ function seedFamilyRel(world, a, b, ma = {}, mb = {}, i, j) {
   const grown = (n) => n.age === 'adult' || n.age === 'elder';
   const kind = ma.partner === j ? (ma.partnerKind || 'married') : mb.partner === i ? (mb.partnerKind || 'married') : null;
   if (kind) {
-    r.friendship = 65; r.romance = 65; r.flags.push('partner');
+    r.friendship = 65; r.romance = 65; r.flags.push('partner', 'kissed');
     if (kind === 'married' || kind === 'engaged') r.flags.push(kind);
   } else if (grown(A) !== grown(B)) {
     r.friendship = 55; r.flags.push('family');

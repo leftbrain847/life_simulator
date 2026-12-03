@@ -77,6 +77,15 @@ test('events carry plain parameters; the words come from the text table', async 
   assert.equal(ev.title, 'Junior Dev');
   assert.match(ev.text, /Leo .* was promoted to Junior Dev! Now \$30\/hour, plus a \$240 bonus\./);
   assert.equal(emit(world, 'unknown_kind', leo.id, {}).text, 'unknown_kind');
+  // a parameter named like an event field never replaces the sentence
+  const w = emit(world, 'want', leo.id, { points: 100, goal: 'Watch TV', text: 'oops' });
+  assert.match(w.text, /^Leo .*: "Watch TV" done! \+100 points$/);
+  // couples who start out together already had their first kiss
+  const maya = who('Maya');
+  {
+    const { getRel, hasFlag } = await import('../src/sim/relationships.js');
+    assert.ok(hasFlag(getRel(world, maya.id, leo.id), 'kissed'));
+  }
   setTexts({ EVENT_TEXT: { promotion: (p, h) => `${h.first(p.who)} -> ${p.title}` } });
   try {
     assert.equal(emit(world, 'promotion', leo.id, { title: 'Lead' }).text, 'Leo -> Lead');

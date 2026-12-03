@@ -78,7 +78,7 @@ export function noteDeed(world, nb, deed) {
   for (const w of done) {
     nb.points += w.points;
     addMoodlet(world, nb, 'want_fulfilled');
-    emit(world, 'want', nb.id, { points: w.points, text: w.text });
+    emit(world, 'want', nb.id, { points: w.points, goal: w.text });
   }
   nb.wantRefillAt = world.t + SIM.wants.refillAfter;
 }
@@ -107,14 +107,14 @@ export function checkAspiration(world, nb) {
     nb.milestones.push(i);
     nb.points += m.points;
     addMoodlet(world, nb, 'milestone');
-    emit(world, 'milestone', nb.id, { points: m.points, text: m.text });
+    emit(world, 'milestone', nb.id, { points: m.points, goal: m.text });
   });
   const wish = asp.wishes.find((w) => w.id === nb.lifetimeWish);
   if (wish && !nb.wishDone && goalMet(world, nb, wish.goal)) {
     nb.wishDone = true;
     nb.points += 5000;
     addMoodlet(world, nb, 'lifetime_wish');
-    emit(world, 'wish', nb.id, { points: 5000, text: wish.text });
+    emit(world, 'wish', nb.id, { points: 5000, goal: wish.text });
   }
 }
 

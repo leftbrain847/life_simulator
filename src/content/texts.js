@@ -64,9 +64,9 @@ export const EVENT_TEXT = {
   invite: (p, h) => `${h.name(p.with)} is coming over.`,
   visitor: (p, h) => (p.invited ? `${h.name(p.who)} came over.` : `${h.name(p.who)} is walking by.`),
   visitor_leaves: (p, h) => `${h.name(p.who)} is heading home.`,
-  want: (p, h) => `${h.name(p.who)}: "${p.text}" done! +${p.points} points`,
-  milestone: (p, h) => `${h.name(p.who)} reached a life milestone: ${p.text}. +${p.points} points`,
-  wish: (p, h) => `${h.name(p.who)} achieved a lifetime wish: ${p.text}!`,
+  want: (p, h) => `${h.name(p.who)}: "${p.goal}" done! +${p.points} points`,
+  milestone: (p, h) => `${h.name(p.who)} reached a life milestone: ${p.goal}. +${p.points} points`,
+  wish: (p, h) => `${h.name(p.who)} achieved a lifetime wish: ${p.goal}!`,
   reward: (p, h) => `${h.name(p.who)} got ${p.label}.`,
 };
 
