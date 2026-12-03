@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { itemById, placeTransform, objectElevation } from '../src/content/catalog.js';
-import { buildFurniture, furnitureState, animateFurniture, forgetFurniture } from '../src/render/furniture.js';
+import { buildFurniture, furnitureState, animateFurniture, forgetFurniture, setFurnitureEnvIntensity, installKits } from '../src/render/furniture.js';
 import { openBuyMode } from '../src/ui/buy.js';
 
 const P = new URLSearchParams(location.search);
@@ -19,7 +19,7 @@ host.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#c9d3d6');
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(renderer), 0.04).texture;
-scene.environmentIntensity = 0.35;
+installKits();
 const sun = new THREE.DirectionalLight('#fff1dd', 2.4); sun.position.set(-4, 10, 6); sun.target.position.set(6, 0, 4);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10 }); sun.shadow.bias = -0.0004;
 scene.add(sun, sun.target, new THREE.HemisphereLight('#fffaf0', '#a89a88', 0.5));
@@ -37,6 +37,8 @@ for (const w of lot.levels[0].walls) {
   const len = Math.hypot(w.x1 - w.x0, w.z1 - w.z0), m = new THREE.Mesh(new THREE.BoxGeometry(len + 0.15, 2.8, 0.15), wallMat);
   m.position.set((w.x0 + w.x1) / 2, 1.4, (w.z0 + w.z1) / 2); if (w.x0 === w.x1) m.rotation.y = Math.PI / 2; m.castShadow = m.receiveShadow = true; scene.add(m);
 }
+// environment light per material (three 0.160 has no scene.environmentIntensity): the room now, furniture as built
+setFurnitureEnvIntensity(0.35, [scene]);
 
 const world = { t: 0, nextId: 1, objects: {} };
 const household = { funds: 20000 };

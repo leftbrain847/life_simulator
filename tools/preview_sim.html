@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sim preview (dev only)</title>
+<style>
+  :root { color-scheme: light; font: 13px/1.35 system-ui, sans-serif; }
+  body { margin: 0; background: #f2efe8; color: #2b2a28; }
+  #app { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 10px; padding: 10px; height: 100vh; box-sizing: border-box; }
+  @media (max-width: 800px) { #app { grid-template-columns: 1fr; height: auto; } }
+  #left { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  #bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #bar button { font: inherit; padding: 5px 10px; border: 1px solid #b9b2a5; background: #fff; border-radius: 6px; }
+  #bar button.on { background: #2f6b4f; color: #fff; border-color: #2f6b4f; }
+  #clock { font-weight: 600; margin-right: auto; }
+  canvas { width: 100%; background: #6f9a4a; border-radius: 8px; touch-action: manipulation; }
+  #side { display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+  .card { background: #fff; border-radius: 8px; padding: 8px 10px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .card.sel { outline: 2px solid #2f6b4f; }
+  .nb h3 { margin: 0 0 2px; font-size: 14px; display: flex; justify-content: space-between; }
+  .doing { color: #5d5a54; margin-bottom: 4px; }
+  .needs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; }
+  .need { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 4px; font-size: 11px; }
+  .meter { height: 7px; background: #e6e1d8; border-radius: 4px; overflow: hidden; }
+  .meter i { display: block; height: 100%; }
+  .moodlets { font-size: 11px; color: #5d5a54; margin-top: 4px; }
+  #menu .opt { display: block; width: 100%; text-align: left; font: inherit; padding: 5px 8px; margin: 2px 0; border: 1px solid #ddd6ca; background: #faf8f4; border-radius: 6px; }
+  #menu .opt[disabled] { color: #a09a90; }
+  #events { font-size: 12px; max-height: 260px; overflow: auto; }
+  #events div { padding: 2px 0; border-bottom: 1px solid #f0ece5; }
+  #events b { color: #7b756b; font-weight: 500; margin-right: 4px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="left">
+    <div id="bar">
+      <span id="clock"></span>
+      <button data-speed="0">Pause</button><button data-speed="1" class="on">1x</button><button data-speed="3">3x</button><button data-speed="10">10x</button><button data-speed="60">60x</button>
+      <button id="home">Poor home</button>
+    </div>
+    <canvas id="lot"></canvas>
+    <div class="card" id="menu"><i>Tap a neighbor to select, then tap an object or another neighbor.</i></div>
+  </div>
+  <div id="side">
+    <div id="people"></div>
+    <div class="card"><b>Events</b><div id="events"></div></div>
+  </div>
+</div>
+<script type="module">
+import * as sim from '/src/sim/index.js';
+import { fixtureWorld } from '/src/sim/fixtures.js';
+import { footprintOf } from '/vendor/world_builder/engine/household/grid.js';
+
+const params = new URLSearchParams(location.search);
+let home = params.get('home') || 'good';
+let world, sel = null, speed = 1;
+const cv = document.getElementById('lot'), g = cv.getContext('2d');
+const COLORS = { hunger: '#d9822b', energy: '#3b7dd8', bladder: '#c9b52c', hygiene: '#36a3a0', fun: '#c94f8f', social: '#7d5fc6', comfort: '#8a6b4c', room: '#4f9a56' };
+const PEOPLE = ['#d1495b', '#2e86ab', '#f4a259', '#5b8e7d', '#8f5fa8', '#bc4b51'];
+
+async function boot() {
+  const r = await fixtureWorld({ seed: Number(params.get('seed') || 1), home });
+  world = r.world; sel = r.ids[0];
+  const warm = Number(params.get('warm') || 0); // minutes to run before showing
+  if (warm) sim.step(world, warm);
+  document.getElementById('home').textContent = home === 'good' ? 'Poor home' : 'Good home';
+}
+
+let scale = 32, lot;
+function layout() {
+  lot = world.lots[world.households[world.active].lot];
+  const w = cv.clientWidth;
+  scale = w / lot.w;
+  cv.width = w * devicePixelRatio; cv.height = lot.d * scale * devicePixelRatio;
+  cv.style.height = lot.d * scale + 'px';
+  g.setTransform(devicePixelRatio * scale, 0, 0, devicePixelRatio * scale, 0, 0);
+}
+
+function draw() {
+  layout();
+  const L = lot.levels[0];
+  const c = sim.clockOf(world.t);
+  // floor of the house: everything inside the outer walls
+  const xs = L.walls.flatMap((w) => [w.x0, w.x1]), zs = L.walls.flatMap((w) => [w.z0, w.z1]);
+  g.fillStyle = '#e9dfcc'; g.fillRect(Math.min(...xs), Math.min(...zs), Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
+  g.strokeStyle = 'rgba(0,0,0,.06)'; g.lineWidth = 1 / scale;
+  for (let x = 0; x <= lot.w; x++) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, lot.d); g.stroke(); }
+  for (let z = 0; z <= lot.d; z++) { g.beginPath(); g.moveTo(0, z); g.lineTo(lot.w, z); g.stroke(); }
+  // objects
+  for (const o of sim.objectsOn(world, lot.id)) {
+    const it = sim.itemOf(world, o); if (!it) continue;
+    const f = footprintOf(o, it);
+    const s = o.state || {};
+    g.fillStyle = o.item === 'puddle' ? '#8fc3e8' : s.fire ? '#ff6a2a' : s.broken ? '#9b8f86' : it.category === 'decor' && it.id === 'rug_rect' ? '#c9a27a' : '#fbf8f2';
+    g.strokeStyle = '#8b8072'; g.lineWidth = 1.5 / scale;
+    g.fillRect(f.x0 + 0.08, f.z0 + 0.08, f.w - 0.16, f.d - 0.16); g.strokeRect(f.x0 + 0.08, f.z0 + 0.08, f.w - 0.16, f.d - 0.16);
+    g.fillStyle = '#4a453f'; g.font = `${10 / scale}px system-ui`; g.textAlign = 'center';
+    g.fillText(it.name.split(' ').slice(-1)[0], f.x0 + f.w / 2, f.z0 + f.d / 2 + 3 / scale);
+    if (s.meal) { g.fillStyle = '#d9822b'; g.beginPath(); g.arc(f.x0 + f.w - 0.25, f.z0 + 0.25, 0.14, 0, 7); g.fill(); }
+    if (s.dishes) { g.fillStyle = '#b05a3c'; g.fillRect(f.x0 + 0.12, f.z0 + 0.12, 0.2, 0.2); }
+  }
+  // walls and doors
+  g.strokeStyle = '#3d3731'; g.lineWidth = 4 / scale; g.lineCap = 'square';
+  for (const w of L.walls) { g.beginPath(); g.moveTo(w.x0, w.z0); g.lineTo(w.x1, w.z1); g.stroke(); }
+  g.strokeStyle = '#e9dfcc'; g.lineWidth = 5 / scale; g.lineCap = 'butt';
+  for (const d of L.openings || []) {
+    const w = L.walls.find((x) => x.id === d.wall); if (!w) continue;
+    const len = Math.hypot(w.x1 - w.x0, w.z1 - w.z0), ux = (w.x1 - w.x0) / len, uz = (w.z1 - w.z0) / len;
+    g.beginPath(); g.moveTo(w.x0 + ux * (d.at - 0.45), w.z0 + uz * (d.at - 0.45)); g.lineTo(w.x0 + ux * (d.at + 0.45), w.z0 + uz * (d.at + 0.45)); g.stroke();
+  }
+  // neighbors, interpolated between ticks
+  const a = sim.alphaOf ? sim.alphaOf(world) : 1;
+  const present = Object.values(world.neighbors).filter((n) => n.at === lot.id && !n.deceased);
+  present.forEach((n) => {
+    const i = Object.keys(world.neighbors).indexOf(n.id);
+    const p = n.prev ? { x: n.prev.x + (n.pos.x - n.prev.x) * a, z: n.prev.z + (n.pos.z - n.prev.z) * a } : n.pos;
+    const r = n.age === 'baby' ? 0.18 : n.age === 'child' ? 0.24 : 0.3;
+    g.fillStyle = PEOPLE[i % PEOPLE.length]; g.strokeStyle = n.id === sel ? '#111' : '#fff'; g.lineWidth = (n.id === sel ? 3 : 2) / scale;
+    g.beginPath(); g.arc(p.x, p.z, r, 0, 7); g.fill(); g.stroke();
+    const f = n.facing || 0; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(p.x, p.z); g.lineTo(p.x + Math.sin(f) * r, p.z + Math.cos(f) * r); g.stroke();
+    g.fillStyle = '#1f1d1a'; g.font = `600 ${11 / scale}px system-ui`; g.textAlign = 'center';
+    g.fillText(n.first, p.x, p.z - r - 4 / scale);
+    if (n.action && !n.action.hidden) { g.font = `${9.5 / scale}px system-ui`; g.fillStyle = '#2b2a28'; g.fillText(n.action.label || '', p.x, p.z + r + 11 / scale); }
+  });
+  // night shade
+  if (c.daylight < 1) { g.fillStyle = `rgba(20,30,70,${(1 - c.daylight) * 0.35})`; g.fillRect(0, 0, lot.w, lot.d); }
+  document.getElementById('clock').textContent = `${c.weekdayName} ${c.text}  ·  Day ${c.day}  ·  $${world.households[world.active].funds.toLocaleString('en-US')}`;
+}
+
+function el(tag, attrs = {}, kids = []) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (k === 'text') e.textContent = v; else if (k === 'class') e.className = v; else e.setAttribute(k, v);
+  for (const k of kids) e.append(k);
+  return e;
+}
+
+function panel() {
+  const box = document.getElementById('people'); box.replaceChildren();
+  for (const id of world.households[world.active].members) {
+    const n = world.neighbors[id]; if (!n) continue;
+    const m = sim.moodOf(world, id);
+    const card = el('div', { class: 'card nb' + (id === sel ? ' sel' : '') }, [
+      el('h3', {}, [el('span', { text: `${n.first} ${n.last}` }), el('span', { text: `${m.label} ${Math.round(m.value)}` })]),
+      el('div', { class: 'doing', text: `${n.age} · ${sim.describe(world, id)}${n.career ? ' · ' + sim.careerOf(world, id).title : ''}` }),
+      el('div', { class: 'needs' }, sim.NEEDS.map((k) => {
+        const v = Math.round(n.needs[k]);
+        const bar = el('i'); bar.style.width = v + '%'; bar.style.background = v < 25 ? '#d1495b' : COLORS[k];
+        return el('div', { class: 'need' }, [el('span', { text: sim.needLabel(k) }), el('div', { class: 'meter' }, [bar])]);
+      })),
+      el('div', { class: 'moodlets', text: m.moodlets.slice(0, 4).map((x) => `${x.amount > 0 ? '+' : ''}${x.amount} ${x.label}`).join(' · ') }),
+    ]);
+    card.onclick = () => { sel = id; menu(null); };
+    box.append(card);
+  }
+  const ev = document.getElementById('events'); ev.replaceChildren();
+  for (const e of world.events.slice(-40).reverse()) ev.append(el('div', {}, [el('b', { text: sim.clockOf(e.t).text }), document.createTextNode(e.text)]));
+}
+
+function menu(target, title) {
+  const box = document.getElementById('menu'); box.replaceChildren();
+  if (!target) { box.append(el('i', { text: 'Tap an object or a neighbor on the lot.' })); return; }
+  box.append(el('b', { text: title }));
+  for (const o of sim.interactionsFor(world, sel, target)) {
+    const b = el('button', { class: 'opt', text: o.label + (o.disabled ? ` (${o.disabled})` : '') });
+    if (o.disabled) b.setAttribute('disabled', '');
+    b.onclick = () => { sim.enqueue(world, sel, o.id, target); menu(null); };
+    box.append(b);
+  }
+}
+
+cv.addEventListener('click', (e) => {
+  const r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) / scale, z = (e.clientY - r.top) / scale;
+  const hit = Object.values(world.neighbors).find((n) => n.at === lot.id && Math.hypot(n.pos.x - x, n.pos.z - z) < 0.45);
+  if (hit && world.neighbors[hit.id].household === world.active && hit.id !== sel) { sel = hit.id; return menu({ kind: 'neighbor', id: hit.id }, `${hit.first}`); }
+  if (hit) return menu({ kind: 'neighbor', id: hit.id }, hit.first);
+  for (const o of sim.objectsOn(world, lot.id)) {
+    const f = footprintOf(o, sim.itemOf(world, o));
+    if (x >= f.x0 && x < f.x0 + f.w && z >= f.z0 && z < f.z0 + f.d) return menu({ kind: 'object', id: o.id }, sim.itemOf(world, o).name);
+  }
+  menu({ kind: 'ground', x, z, level: 0 }, 'Here');
+});
+document.querySelectorAll('[data-speed]').forEach((b) => (b.onclick = () => {
+  speed = Number(b.dataset.speed);
+  document.querySelectorAll('[data-speed]').forEach((x) => x.classList.toggle('on', x === b));
+}));
+document.getElementById('home').onclick = async () => { home = home === 'good' ? 'poor' : 'good'; await boot(); };
+
+await boot();
+let last = performance.now(), lastPanel = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (speed) sim.step(world, dt * speed); // 1x: one game minute per real second
+  draw();
+  if (now - lastPanel > 250) { panel(); lastPanel = now; }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__sim = { get world() { return world; }, sim };
+</script>
+</body>
+</html>

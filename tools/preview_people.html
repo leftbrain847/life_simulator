@@ -1,0 +1,77 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Neighbors preview</title>
+<style>html,body{margin:0;height:100%;background:#cfd8dc;font:13px system-ui;overflow:hidden}canvas{display:block;touch-action:none}
+#lab{position:fixed;left:10px;top:10px;color:#1c2833;background:rgba(255,255,255,.7);padding:6px 10px;border-radius:10px;max-width:70vw}</style></head><body>
+<div id="lab">Loading neighbors…</div>
+<script type="module">
+// A test bench for src/render/people.js: a fake world with Neighbors walking a loop and a grid doing every anim word.
+// ?view=grid|close|walk  ?anims=a,b  ?ages=adult,child  ?t=seconds (still frame for screenshots)  ?select=id
+import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createPeople, PEOPLE } from '../src/render/people.js';
+import { randomLook } from '../src/render/people/spec.js';
+import { ANIM_WORDS, BEHAVIOURS } from '../src/render/people/behaviours.js';
+const FU = BEHAVIOURS.furniture;
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(Math.min(2, devicePixelRatio)); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement);
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfd3e0);
+const sky = new Promise((res) => new RGBELoader().load('../assets/hdri/sky.hdr', (t) => { t.mapping = THREE.EquirectangularReflectionMapping; scene.environment = t; scene.background = t; scene.backgroundIntensity = 0.9; scene.environmentIntensity = 0.7; res(); }, undefined, res));
+const sun = new THREE.DirectionalLight(0xfff1de, 2.4); sun.position.set(8, 14, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, far: 50 }); sun.shadow.bias = -0.0004; scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8a9a7a, 0.5));
+const lawn = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x8fae6a, roughness: 1 })); lawn.rotation.x = -Math.PI / 2; lawn.receiveShadow = true; scene.add(lawn);
+const box = (w, h, d, x, y, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 })); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+
+let seed = +(q.get('seed') || 11); const rng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+const ages = (q.get('ages') || 'adult,adult,teen,child,elder,adult').split(',');
+const anims = (q.get('anims') || ANIM_WORDS.filter((a) => a !== 'walk' && a !== 'run').join(',')).split(',');
+const first = ['Maya', 'Theo', 'Ines', 'Kofi', 'Ruth', 'Sam', 'Lena', 'Omar', 'Ada', 'Jun', 'Priya', 'Leo', 'Nia', 'Hugo', 'Zoe'];
+const world = { neighbors: {}, households: { h1: { id: 'h1', color: '#4fb3bf' }, h2: { id: 'h2', color: '#f2a541' } } };
+const cols = +(q.get('cols') || (innerWidth < innerHeight ? 4 : 7)), sp = 1.7, rows = Math.ceil(anims.length / cols);
+box(cols * sp + 1, 0.01, rows * sp + 1, 0, 0.005, 0, 0xd9c3a0);
+anims.forEach((a, i) => {
+  const x = (i % cols - (cols - 1) / 2) * sp, z = (Math.floor(i / cols) - (rows - 1) / 2) * sp;
+  const id = `g${i}`, age = ages[i % ages.length], frame = i % 2 ? 'm' : 'f';
+  world.neighbors[id] = { id, first: first[i % first.length], last: a, age, look: randomLook(rng, { frame, wildness: 0.2 }), household: i % 3 ? 'h1' : 'h2',
+    pos: { x, z, level: 0 }, facing: 0, action: { anim: a, interaction: null }, needs: { hunger: 60 + (i * 7) % 40 }, mood: ((i * 37) % 200) - 100 };
+  // furniture where behaviours.js expects it by default: seats under the hips, fronts ahead, beds centred, feet the way they face
+  const W = BEHAVIOURS.words[a] || {}, wood = 0x7b5a44;
+  if (W.seat) { const h = FU[W.seat]; box(0.46, h, 0.44, x, h / 2, z - 0.02, W.seat === 'toilet' ? 0xf4f4f4 : W.seat === 'sofa' ? 0x5b7c99 : wood); if (W.seat !== 'toilet') box(0.46, 0.5, 0.06, x, h + 0.25, z - 0.25, W.seat === 'sofa' ? 0x5b7c99 : wood); }
+  if (W.front === 'table') box(0.9, 0.04, 0.6, x, FU.table.top - 0.02, z + FU.table.ahead + 0.3, 0xd8cfc0);
+  if (W.front === 'counter') box(1.0, FU.counter.top, 0.6, x, FU.counter.top / 2, z + FU.counter.ahead + 0.3, 0xe6e1d6);
+  if (W.front === 'easel') box(0.6, 0.8, 0.04, x, FU.easel.top + 0.1, z + FU.easel.ahead + 0.03, 0xf5f2ea);
+  if (W.bed === 'bed') box(1.0, FU.bed.top, 2.0, x, FU.bed.top / 2, z, 0xe9e2f2);
+  if (W.bed === 'bath') { const b = box(0.8, 0.55, 1.7, x, 0.275, z, 0xffffff); b.material.transparent = true; b.material.opacity = 0.35; b.castShadow = false; }
+});
+const nWalk = +(q.get('walkers') ?? 5), R = Math.max(cols * sp, rows * sp) / 2 + 2.2;
+for (let i = 0; i < nWalk; i++) world.neighbors[`w${i}`] = { id: `w${i}`, first: first[(i + 5) % first.length], last: 'Walker', age: ages[(i + 1) % ages.length],
+  look: randomLook(rng, { frame: i % 2 ? 'f' : 'm', wildness: 0.25 }), household: 'h1', pos: { x: R, z: 0, level: 0 }, facing: 0, action: { anim: i === 2 ? 'run' : 'walk' }, mood: 40 };
+const people = createPeople(scene, { base: '../assets/', device: q.get('device') || undefined });
+people.select(q.get('select') || 'g1'); people.hover(q.get('hover') || 'g1'); PEOPLE.bubbles = q.get('bubbles') || 'all';
+
+const cam = new THREE.PerspectiveCamera(innerWidth < innerHeight ? 42 : 32, innerWidth / innerHeight, 0.1, 200);
+const view = q.get('view') || 'grid', portrait = innerWidth < innerHeight;
+if (view === 'close') cam.position.set(0, 2.4, 6); else if (view === 'walk') cam.position.set(R * 1.3, 4, R * 1.3); else cam.position.set(0, portrait ? 15 : 7.5, portrait ? 17 : 12.5);
+const ctl = new OrbitControls(cam, r.domElement); ctl.target.set(0, view === 'close' ? 1 : 0.5, view === 'close' ? 0 : 0.5); ctl.update();
+addEventListener('resize', () => { r.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const aim = (e) => { ndc.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); ray.setFromCamera(ndc, cam); return people.pickNeighbor(ray); };
+r.domElement.addEventListener('pointermove', (e) => people.hover(aim(e)));
+r.domElement.addEventListener('click', (e) => { const id = aim(e); if (id) people.select(id); });
+
+let t = 0;
+function step(dt) {
+  t += dt;
+  for (let i = 0; i < nWalk; i++) { const n = world.neighbors[`w${i}`], s2 = i === 2 ? 3.2 : 1.25, a = (t * s2) / R + (i / nWalk) * Math.PI * 2; n.pos = { x: Math.cos(a) * R, z: Math.sin(a) * R, level: 0 }; }
+  people.sync(world, dt);
+}
+const lab = document.getElementById('lab');
+async function ready() { for (let i = 0; i < 6000; i++) { step(0); const s = Object.values(people.state()); if (s.length && s.every((x) => x.built && !x.pending)) return; await new Promise((res) => setTimeout(res, 50)); } }
+await Promise.all([ready(), sky]);
+lab.textContent = `${Object.keys(world.neighbors).length} neighbors · drag to orbit · hover for a name tag · tap to select`;
+window.people = people; window.world = world; window.frame = (dt = 0) => { step(dt); r.render(scene, cam); }; window.cam = cam; window.ctl = ctl;
+if (q.get('t')) { const T = +q.get('t'); for (let k = 0; k < T * 30; k++) step(1 / 30); r.render(scene, cam); window.done = true; }
+else { let last = performance.now(); r.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; step(dt); r.render(scene, cam); }); setTimeout(() => (window.done = true), 400); }
+</script></body></html>

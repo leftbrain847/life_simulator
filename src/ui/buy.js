@@ -10,7 +10,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   CATEGORIES, BUYABLE, itemById, itemsIn, rotatedFootprint, placeTransform, objectElevation, simpleCanPlace, sellValue,
 } from '../content/catalog.js';
-import { buildFurniture, ghostOf, colorFor, FURNITURE } from '../render/furniture.js';
+import { buildFurniture, ghostOf, colorFor, withEnvIntensity, FURNITURE } from '../render/furniture.js';
 import './buy.css';
 
 export const BUY_CONFIG = {
@@ -20,7 +20,7 @@ export const BUY_CONFIG = {
   tapSlop: 8, // px a press may move and still count as a tap
   dragGhostRadius: 1.2, // m: a touch this close to the ghost drags it instead of the camera
   undoDepth: 40,
-  thumb: { size: 160, perFrame: 2, yaw: 0.6, pitch: 0.42, wallPitch: 0.12, fov: 26 },
+  thumb: { size: 160, perFrame: 2, yaw: 0.6, pitch: 0.42, wallPitch: 0.12, fov: 26, env: 0.55 }, // env: environment light on the item
 };
 
 // ---------- inline SVG icons (our own, simple strokes) ----------
@@ -67,7 +67,6 @@ function thumbRenderer(device) {
   const scene = new THREE.Scene();
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromScene(new RoomEnvironment(renderer), 0.04).texture;
-  scene.environmentIntensity = 0.55;
   const key = new THREE.DirectionalLight('#fff4e6', 2.2);
   key.position.set(3, 6, 5); key.castShadow = true; key.shadow.mapSize.set(512, 512); key.shadow.radius = 4;
   key.shadow.bias = -0.0005;
@@ -107,7 +106,7 @@ export function thumbnail(item, color, device = 'desktop') {
     const sc = k.key.shadow.camera, r = sphere.radius * 1.5; sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 0.1; sc.far = 40; sc.updateProjectionMatrix();
     k.ground.visible = !flat;
     k.renderer.setClearColor(0x000000, 0);
-    k.renderer.render(k.scene, k.camera);
+    withEnvIntensity(obj, T.env, () => k.renderer.render(k.scene, k.camera)); // three 0.160 has no scene.environmentIntensity
     url = k.renderer.domElement.toDataURL('image/webp', 0.9);
     k.scene.remove(g);
   } catch (e) {

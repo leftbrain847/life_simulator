@@ -81,3 +81,28 @@ test('states: lamps, screens, beds, water and damage toggle visible parts', () =
   furnitureState(fridge, { broken: false, fire: false, dirty: false }, CATALOG.fridge_basic);
   for (const n of ['state:broken', 'state:fire', 'state:dirty']) assert.ok(!fridge.getObjectByName(n), n);
 });
+
+test('engine: the vendored copy is untouched, the modern kit is installed once, catalog geometry reaches the engine', async () => {
+  const { checkVendor } = await import('../vendor/3d_engine/check_vendor.mjs');
+  const v = checkVendor(new URL('../vendor/3d_engine/', import.meta.url));
+  assert.deepEqual(v.problems, []); assert.ok(v.kits.includes('modern'));
+  const { installKits } = await import('../src/render/furniture.js');
+  const kits = installKits().kits.filter((k) => k === 'modern').length; installKits();
+  assert.equal(kits, 1); assert.equal(installKits().kits.filter((k) => k === 'modern').length, 1);
+  // a catalog item whose footprint differs from the recipe's gets the catalog's (a wider bench)
+  const wide = { ...CATALOG.bench_outdoor, id: 'bench_wide', footprint: [3, 1] };
+  assert.ok(bounds(buildFurniture(wide, { device: 'phone', animate: false })).max.x > CATALOG.bench_outdoor.footprint[0] + 0.2);
+  assert.equal(buildFurniture(CATALOG.sofa_3, { animate: false }).userData.itemId, 'sofa_3');
+});
+
+test('engine: environment strength is set per material and offscreen renders put it back', async () => {
+  const { setFurnitureEnvIntensity, withEnvIntensity } = await import('../src/render/furniture.js');
+  const o = buildFurniture(CATALOG.table_coffee, { animate: false }), mats = [];
+  o.traverse((m) => { if (m.isMesh) mats.push(m.material); });
+  const before = mats.map((m) => m.envMapIntensity);
+  let during;
+  withEnvIntensity(o, 0.5, () => { during = mats.map((m) => m.envMapIntensity); });
+  assert.deepEqual(during, before.map((x) => x * 0.5)); assert.deepEqual(mats.map((m) => m.envMapIntensity), before);
+  setFurnitureEnvIntensity(0.25, [o]); assert.deepEqual(mats.map((m) => m.envMapIntensity), before.map((x) => x * 0.25));
+  setFurnitureEnvIntensity(1, [o]); assert.deepEqual(mats.map((m) => m.envMapIntensity), before);
+});

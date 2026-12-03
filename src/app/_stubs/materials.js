@@ -1,0 +1,3 @@
+// STUB (live agent): plain colours for the canonical wall and floor material ids, for the stub lot view.
+export const WALL_COLORS = { paint_white: '#f4f1ea', paint_cream: '#f1e6cf', paint_sage: '#c9d6b8', paint_sky: '#cfe0ee', paint_blush: '#f1d3cb', paint_charcoal: '#4a4f57', wallpaper_stripe: '#e8d9c0', wallpaper_floral: '#efd9d9', brick_red: '#a9553f', siding_white: '#eeeae2', siding_blue: '#9fb8cc', siding_grey: '#a9adb0', tile_white: '#f2f4f5', wood_panel: '#a77b52' };
+export const FLOOR_COLORS = { oak_planks: '#c89a68', walnut_planks: '#7d5a3e', tile_white: '#eceff1', tile_checker: '#d9d9d9', tile_slate: '#5d6670', carpet_beige: '#d8c8ae', carpet_blue: '#7d95b5', concrete: '#a8a8a4', grass: '#6fae4f', stone_patio: '#b7ada0' };
