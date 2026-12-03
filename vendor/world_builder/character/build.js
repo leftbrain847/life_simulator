@@ -1,6 +1,13 @@
 // Copied from world_builder web/character/build.js at commit a5d559c (read-only reference), then adapted for Neighborhood:
 // imports point at this repo's vendor copies; the wardrobe is a table the game passes (setWardrobe) instead of the
 // street's cast manifest; base models load once and are cloned per figure (textures shared); the crowd helpers are gone.
+// LOCAL CHANGES to upstream (each marked 'LOCAL CHANGE' below; all are bug fixes worth taking upstream):
+//   1. normalizePerson: bake each mesh into metric model space with fresh skeletons (the packer folds the quantization
+//      scale into per-mesh inverse binds, which put borrowed garments at the wrong size and place).
+//   2. clonePerson: each clone owns its inverse binds (SkeletonUtils shares them; shapeBones edits them in place).
+//   3. makeShaper: a cloned geometry gets its own userData (clones shared the body's rest arrays).
+//   4. coverSkin + CHAR.cover: body triangles wholly under a worn garment are dropped (skin poked through borrowed
+//      clothes); normals use the full index (geometry.userData.fullIndex).
 // Character looks on real townsperson models: a design (web/character/controls.js values, colours and choices) applied to
 // a packed person (public/street/people/<name>/). Loaded lazily: by the designer, and by the crowd when someone wears
 // a design (town.js asks for a 'c:<hash>' model).
@@ -37,6 +44,7 @@ export function loadPersonModel(base, name) {
  * wardrobe and 3d_engine's shapeBones all assume one metric bind space. Positions and normals are baked through the
  * rest skinning transform and every skin gets plain inverse binds (the bones' rest world, inverted).
  */
+// LOCAL CHANGE (1)
 export function normalizePerson(root) {
   root.updateMatrixWorld(true);
   const rootInv = root.matrixWorld.clone().invert(), v = new THREE.Vector3();
@@ -55,7 +63,11 @@ export function normalizePerson(root) {
 /** A figure of a packed person: a skinned clone of the loaded model (geometry and materials shared until shaped). */
 export async function clonePerson(base, name) {
   const g = await loadPersonModel(base, name);
-  return { scene: cloneSkinned(g.scene), animations: g.animations };
+  const scene = cloneSkinned(g.scene);
+  // LOCAL CHANGE (2): SkeletonUtils.clone shares the source's inverse-bind Matrix4s between clones, and shapeBones edits
+  // them in place, so one figure's shape leaked into every figure on the same base. Each clone gets its own.
+  scene.traverse((m) => { if (m.isSkinnedMesh) m.skeleton.boneInverses = m.skeleton.boneInverses.map((x) => x.clone()); });
+  return { scene, animations: g.animations };
 }
 
 /** Everything tunable about how a design reaches a model. */
@@ -421,6 +433,7 @@ export function makeShaper(root, data, lib, o = {}) {
   return { root, apply, wear, meshes, dispose() { for (const m of [...meshes, tail]) { if (!m) continue; m.geometry.dispose(); for (const mt of [m.material].flat()) mt?.dispose?.(); } } }; // material may be an array (the inspector's x-ray layers)
 }
 /** Drop body triangles whose three corners are all under a worn garment (behind it, or a hair in front). */
+// LOCAL CHANGE (4)
 function coverSkin(body, B, garments, C = CHAR.cover) {
   const g = body.geometry; g.userData.fullIndex ??= g.index.array.slice();
   const full = g.userData.fullIndex, n = B.P.length / 3, grid = new Map(), key = (x, y, z) => `${Math.floor(x / C.cell)},${Math.floor(y / C.cell)},${Math.floor(z / C.cell)}`;
