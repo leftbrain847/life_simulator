@@ -107,7 +107,7 @@ function maple() {
     .plant('tree', 4, 4, 1.2).plant('tree', 26, 4, 1).plant('tree', 4.5, 16, 1.1).plant('tree', 28, 15, 0.9)
     .plant('shrub', 10, 13.7).plant('shrub', 12.5, 13.7).plant('shrub', 19.5, 13.7).plant('shrub', 21.6, 12)
     .plant('hedge', 1, 18).plant('hedge', 2.5, 18);
-  h.roof('gable', '#3f444c');
+  h.roof('gable', '#6c727b');
   return h.done({ street: 's', style: 'starter' });
 }
 
@@ -153,7 +153,7 @@ function linden() {
     .plant('tree', 3, 3, 1.3).plant('tree', 25, 3, 1.1).plant('tree', 27.5, 16, 1).plant('tree', 4, 17, 0.9)
     .plant('shrub', 9, 13.7).plant('shrub', 12, 13.7).plant('shrub', 18, 13.7).plant('shrub', 20.5, 13.7)
     .plant('hedge', 7.5, 2).plant('hedge', 22, 2);
-  h.roof('hip', '#5a4a42');
+  h.roof('hip', '#7d665a');
   return h.done({ street: 's', style: 'family' });
 }
 
@@ -218,7 +218,7 @@ function juniper() {
     .plant('tree', 4, 4, 1.3).plant('tree', 28, 4, 1.2).plant('tree', 4, 18, 1).plant('tree', 29.5, 18.5, 0.9).plant('tree', 11, 1.5, 0.8)
     .plant('shrub', 10, 14.7).plant('shrub', 12.5, 14.7).plant('shrub', 19, 14.7).plant('shrub', 21.6, 13)
     .plant('hedge', 8, 20.5).plant('hedge', 9.5, 20.5).plant('hedge', 21, 20.5);
-  h.roof('gable', '#2f3440');
+  h.roof('gable', '#5a6170');
   return h.done({ street: 's', style: 'two_storey' });
 }
 

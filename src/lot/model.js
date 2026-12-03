@@ -19,7 +19,7 @@ export function emptyLot({ id = 'lot1', w = 30, d = 20, name = 'Empty lot', pric
     value: 0,
     levels: [emptyLevel()],
     roof: { style: LOT.roof.defaultStyle, color: LOT.roof.defaultColor },
-    terrain: { grass: '#5b8442' },
+    terrain: { grass: '#6b8a4e' },
     fences: [],
     landscape: [],
     front: LOT.front,
@@ -33,7 +33,7 @@ export function normalizeLot(lot) {
   l.levels = l.levels?.length ? l.levels : [emptyLevel()];
   for (const lv of l.levels) { lv.walls ||= []; lv.openings ||= []; lv.floors ||= {}; lv.stairs ||= []; }
   l.roof ||= { style: LOT.roof.defaultStyle, color: LOT.roof.defaultColor };
-  l.terrain ||= { grass: '#5b8442' };
+  l.terrain ||= { grass: '#6b8a4e' };
   l.fences ||= []; l.landscape ||= []; l.front ||= LOT.front;
   l.nextId ||= 1 + Math.max(0, ...l.levels.flatMap((lv) => [...lv.walls, ...lv.openings, ...lv.stairs].map((o) => +String(o.id).replace(/\D/g, '') || 0)));
   return l;

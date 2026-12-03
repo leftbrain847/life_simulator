@@ -70,7 +70,7 @@ const site = new THREE.Group();
 scene.add(site);
 function buildSurroundings(lot) {
   site.clear();
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ color: '#58803f', roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ color: '#5f7f45', roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(lot.w / 2, -0.02, lot.d / 2); ground.receiveShadow = true;
   const walk = new THREE.Mesh(new THREE.BoxGeometry(300, 0.12, 1.8), mats.floor('concrete'));
   walk.position.set(lot.w / 2, 0.0, lot.d + 0.9); walk.receiveShadow = true;
@@ -221,9 +221,10 @@ resize();
 if (q.get('build') === '1') toggleBuild();
 
 let frames = 0;
+const clock = new THREE.Clock();
 function loop() {
   controls.update();
-  view.update(camera);
+  view.update(camera, Math.min(clock.getDelta(), 0.1));
   if (composer) composer.render(); else renderer.render(scene, camera);
   frames++;
   requestAnimationFrame(loop);

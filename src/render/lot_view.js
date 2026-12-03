@@ -1,8 +1,13 @@
 // three.js meshes for a lot: lawn, floors, walls with real openings (inside/outside finishes, baseboards, plinth,
 // casings), doors and windows, stairs, upstairs slabs and railings, roofs, fences and planting. Wall modes:
-// 'up' | 'cutaway' (walls between the camera and a room drop to stubs, refreshed as the camera turns) | 'down'.
+// 'up' | 'cutaway' (walls between the camera and a room drop to skirting height) | 'down' (every wall at skirting).
+// A level's walls are merged per material; a wall is lowered by clamping its vertices' heights, eased over time, the
+// way world_builder web/room_cut.js (commit a5d559c) lowers a room's walls: nothing is rebuilt and vertices are only
+// touched while a wall is moving. Which walls drop comes from src/lot/cutaway.js (ported from world_builder walls.js).
+// Wall geometry follows 3D_engine src/interiors.js wallPieces() and src/buildings.js wall() (commit 2453cb4): solid
+// columns beside openings, a piece below the sill and above the head, real reveals, merged per material.
 //
-// createLotView(lot, { materials, device }) -> { group, setWalls(mode), setLevel(n), update(camera), rebuild(lot),
+// createLotView(lot, { materials, device }) -> { group, setWalls(mode), setLevel(n), update(camera, dt), rebuild(lot),
 //   pickWall(raycaster), showRoof(bool|null), dispose(), get lot, get mode, get level }
 import * as THREE from 'three';
 import { LOT } from '../lot/config.js';
@@ -10,9 +15,9 @@ import { wallDir, wallLen, openingSpec, openingSpan, unitMap, tileKey } from '..
 import { wallSides, regions } from '../lot/rooms.js';
 import { roofPlan } from '../lot/roof.js';
 import { stairsRect } from '../lot/model.js';
+import { WALLS, lotWallCuts, wallTargets, easeTo } from '../lot/cutaway.js';
 
 export const VIEW = {
-  stubHeight: 0.32, // cutaway / down walls
   baseboard: { h: 0.09, d: 0.014 },
   plinth: { h: 0.3, d: 0.02 },
   casing: { w: 0.07, d: 0.016 },
@@ -21,18 +26,25 @@ export const VIEW = {
   fascia: 0.16,
   slab: 0.2, // upstairs floor thickness (levelHeight - wall height)
   floorLift: { indoor: 0.016, outdoor: 0.01 },
-  cutDot: 0.25, // a wall drops when the camera looks at its face more squarely than this
   railing: { h: 0.95 },
   terrainSeg: 1, // lawn vertices per metre
 };
 
 // ---------------------------------------------------------------- geometry builder (one per mesh, grouped by material)
+// Each vertex can carry a tag (which wall it belongs to, and the lowered-wall height below which its piece vanishes),
+// so a level's walls can be merged per material and still be lowered one by one (see wallCut below).
 class Builder {
-  constructor() { this.parts = new Map(); }
+  constructor() { this.parts = new Map(); this.tag = null; }
   part(mat) {
-    if (!this.parts.has(mat)) this.parts.set(mat, { pos: [], nor: [], uv: [], idx: [] });
+    if (!this.parts.has(mat)) this.parts.set(mat, { pos: [], nor: [], uv: [], idx: [], wall: [], hide: [], anchor: [] });
     return this.parts.get(mat);
   }
+  _tag(P, b, n) {
+    if (!this.tag) return;
+    for (let i = 0; i < n; i++) { P.wall.push(this.tag.wall); P.hide.push(this.tag.hide ?? -Infinity); P.anchor.push(b); }
+  }
+  /** Run fn with extra tag fields (e.g. { hide: y }: collapse these pieces once the wall is lowered below y). */
+  with(extra, fn) { const old = this.tag; this.tag = { ...old, ...extra }; try { fn(); } finally { this.tag = old; } }
   /** quad p0..p3 (any winding); faces `want` normal. uv per vertex. */
   quad(mat, p, uv, want) {
     const P = this.part(mat);
@@ -43,6 +55,7 @@ class Builder {
     if (c[0] * want[0] + c[1] * want[1] + c[2] * want[2] < 0) order = [0, 3, 2, 1];
     const b = P.pos.length / 3;
     for (const i of order) { P.pos.push(...p[i]); P.nor.push(...want); P.uv.push(...uv[i]); }
+    this._tag(P, b, 4);
     P.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
   tri(mat, p, uv, want) {
@@ -53,6 +66,7 @@ class Builder {
     const order = c[0] * want[0] + c[1] * want[1] + c[2] * want[2] < 0 ? [0, 2, 1] : [0, 1, 2];
     const b = P.pos.length / 3;
     for (const i of order) { P.pos.push(...p[i]); P.nor.push(...want); P.uv.push(...uv[i]); }
+    this._tag(P, b, 3);
     P.idx.push(b, b + 1, b + 2);
   }
   /** Box in a frame F (origin o, axes U, N horizontal, y up): u0..u1, n0..n1, y0..y1. skip: set of faces to omit. */
@@ -78,6 +92,7 @@ class Builder {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(P.uv, 2));
       g.setIndex(P.idx);
       g.computeBoundingSphere();
+      if (P.wall.length) g.userData.tags = { wall: Int32Array.from(P.wall), hide: Float32Array.from(P.hide), anchor: Int32Array.from(P.anchor) };
       const m = new THREE.Mesh(g, mat);
       m.castShadow = cast && !mat.transparent;
       m.receiveShadow = receive;
@@ -128,12 +143,12 @@ function wallExtents(walls) {
 }
 
 function buildWall(B, w, o) {
-  const { mats, base, H, ext, free, sides, openings, stub, level, slabAbove } = o;
+  const { mats, base, H, ext, free, sides, openings, level, slabAbove } = o;
   const t = LOT.wall.thickness, h2 = t / 2;
   const L = wallLen(w);
   const F = frameOf(w, base);
   const u0 = -ext[0], u1 = L + ext[1];
-  const top = stub ? Math.min(VIEW.stubHeight, H) : H;
+  const top = H;
   const ops = openings.map((op) => {
     const s = openingSpec(op);
     const [a, b] = openingSpan(op);
@@ -159,18 +174,22 @@ function buildWall(B, w, o) {
       else { face(c.a, c.b, 0, c.hole.y0); face(c.a, c.b, c.hole.y1, top); }
     }
   }
-  // top cap and free ends
-  B.quad(mats.cap, [F.at(u0, -h2, top), F.at(u1, -h2, top), F.at(u1, h2, top), F.at(u0, h2, top)], [[u0, -h2], [u1, -h2], [u1, h2], [u0, h2]], [0, 1, 0]);
+  // top cap, column by column: over a door it vanishes once the wall is lowered below the door head (no lid over the gap)
+  for (const c of cols) {
+    const cap = () => B.quad(mats.cap, [F.at(c.a, -h2, top), F.at(c.b, -h2, top), F.at(c.b, h2, top), F.at(c.a, h2, top)], [[c.a, -h2], [c.b, -h2], [c.b, h2], [c.a, h2]], [0, 1, 0]);
+    if (c.hole?.door) B.with({ hide: c.hole.y1 }, cap); else cap();
+  }
+  // free ends
   if (free[0]) B.quad(sideMat.a, [F.at(u0, -h2, 0), F.at(u0, h2, 0), F.at(u0, h2, top), F.at(u0, -h2, top)], [[0, 0], [t, 0], [t, top], [0, top]], neg(F.U3));
   if (free[1]) B.quad(sideMat.a, [F.at(u1, -h2, 0), F.at(u1, h2, 0), F.at(u1, h2, top), F.at(u1, -h2, top)], [[0, 0], [t, 0], [t, top], [0, top]], F.U3);
   // reveals inside each opening
-  for (const x of ops) {
+  for (const x of ops) B.with({ hide: x.door ? -Infinity : x.y0 }, () => {
     const m = mats.trim;
     B.quad(m, [F.at(x.a, -h2, x.y0), F.at(x.a, h2, x.y0), F.at(x.a, h2, x.y1), F.at(x.a, -h2, x.y1)], [[0, 0], [t, 0], [t, 1], [0, 1]], F.U3);
     B.quad(m, [F.at(x.b, -h2, x.y0), F.at(x.b, h2, x.y0), F.at(x.b, h2, x.y1), F.at(x.b, -h2, x.y1)], [[0, 0], [t, 0], [t, 1], [0, 1]], neg(F.U3));
     if (x.y1 < top - 1e-6) B.quad(m, [F.at(x.a, -h2, x.y1), F.at(x.b, -h2, x.y1), F.at(x.b, h2, x.y1), F.at(x.a, h2, x.y1)], [[0, 0], [1, 0], [1, t], [0, t]], [0, -1, 0]);
     if (x.y0 > 1e-6) B.quad(m, [F.at(x.a, -h2, x.y0), F.at(x.b, -h2, x.y0), F.at(x.b, h2, x.y0), F.at(x.a, h2, x.y0)], [[0, 0], [1, 0], [1, t], [0, t]], [0, 1, 0]);
-  }
+  });
   // solid runs at floor level (doors cut them)
   const runs = [];
   u = u0;
@@ -188,16 +207,17 @@ function buildWall(B, w, o) {
       for (const [a, b] of runs) B.box(mats.foundation, F, a - (free[0] && a === u0 ? 0 : 0), b, sgn > 0 ? h2 : -h2 - d, sgn > 0 ? h2 + d : -h2, -0.05, Math.min(h, top), sgn > 0 ? 'n-y-' : 'n+y-');
     }
     // the band where the upstairs slab meets the outside wall
-    if (!stub && slabAbove && !sides[side].room) {
+    if (slabAbove && !sides[side].room) {
       const d = 0.018;
-      B.box(mats.trim, F, u0 - (ext[0] ? d : 0), u1 + (ext[1] ? d : 0), sgn > 0 ? h2 : -h2 - d, sgn > 0 ? h2 + d : -h2, H - VIEW.slab - 0.02, H, sgn > 0 ? 'n-' : 'n+');
+      B.with({ hide: H - VIEW.slab - 0.02 }, () => B.box(mats.trim, F, u0 - (ext[0] ? d : 0), u1 + (ext[1] ? d : 0), sgn > 0 ? h2 : -h2 - d, sgn > 0 ? h2 + d : -h2, H - VIEW.slab - 0.02, H, sgn > 0 ? 'n-' : 'n+'));
     }
   }
   // doors and windows
-  for (const x of ops) buildOpening(B, F, x, { mats, sides, stub, top, h2 });
+  // the leaves, handles and windows vanish once the wall is lowered below the door head / window sill; door casings stay
+  for (const x of ops) buildOpening(B, F, x, { mats, sides, h2 });
 }
 
-function buildOpening(B, F, x, { mats, sides, stub, h2 }) {
+function buildOpening(B, F, x, { mats, sides, h2 }) {
   const { op, s, a, b, door } = x;
   const y0 = s.sill, y1 = s.sill + s.height;
   const outSide = !sides.a.room ? 'a' : !sides.b.room ? 'b' : null; // null: an interior wall
@@ -214,9 +234,13 @@ function buildOpening(B, F, x, { mats, sides, stub, h2 }) {
   if (door) {
     // threshold
     B.box(mats.frame, F, a, b, -h2 - 0.01, h2 + 0.01, 0, 0.018);
-    if (stub) return;
     if (sides.a.room) casing(1, false);
     if (sides.b.room) casing(-1, false);
+    B.with({ hide: y1 }, () => doorLeaves());
+    return;
+  }
+  B.with({ hide: y0 }, () => windowParts());
+  function doorLeaves() {
     const front = outSide !== null;
     const leafMat = front ? (s.leaf === 'slab' ? mats.doorFront : mats.frame) : mats.doorInterior;
     const t = 0.045, gap = 0.006;
@@ -270,9 +294,8 @@ function buildOpening(B, F, x, { mats, sides, stub, h2 }) {
       B.box(mats.frame, F, b - 0.03, b, -h2, h2, 0, y1, 'u+');
       B.box(mats.frame, F, a, b, -h2, h2, y1 - 0.03, y1, 'y+');
     }
-    return;
   }
-  if (stub) return; // windows sit above the stubs
+  function windowParts() {
   // window: frame near the outer face, glass, mullions, inside stool and casing, outside sill
   const fw = VIEW.frame.w, fd = VIEW.frame.d;
   const nc = outSide ? so * (h2 - fd / 2 - 0.01) : 0;
@@ -303,6 +326,7 @@ function buildOpening(B, F, x, { mats, sides, stub, h2 }) {
   if (outSide) {
     const e0 = so > 0 ? n0 : -h2 - 0.05, e1 = so > 0 ? h2 + 0.05 : n1;
     B.box(mats.frame, F, a - 0.03, b + 0.03, Math.min(e0, e1), Math.max(e0, e1), y0 - 0.04, y0);
+  }
   }
 }
 
@@ -618,6 +642,45 @@ function buildPlanting(lot, mats, device) {
   return group;
 }
 
+// ---------------------------------------------------------------- lowering walls (after world_builder room_cut.js)
+const FULL = () => LOT.levelHeight + 1; // m above the level: higher than any wall, so a wall at FULL is as built
+/**
+ * The lowered-wall state of one level's merged wall meshes: heights[i] is wall i's current height (local to the
+ * level). apply() rewrites the vertices: y = min(y0, h); faces standing upright keep their texture scale (the v
+ * coordinate moves with y); pieces tagged with hide > h (door leaves, windows, the cap over a doorway) collapse to a
+ * point, so they vanish instead of lying flat on the lowered wall.
+ */
+function wallCut(meshes, n, base) {
+  const full = FULL();
+  const heights = new Float32Array(n).fill(full);
+  const parts = meshes.map((m) => {
+    const g = m.geometry, pos = g.attributes.position, uv = g.attributes.uv, nor = g.attributes.normal;
+    return { pos, uv, nor, tags: g.userData.tags, p0: Float32Array.from(pos.array), uv0: Float32Array.from(uv.array) };
+  });
+  function apply() {
+    for (const P of parts) {
+      const { pos, uv, nor, tags, p0, uv0 } = P;
+      const pa = pos.array, ua = uv.array, na = nor.array;
+      for (let i = 0; i < pos.count; i++) {
+        const h = heights[tags.wall[i]];
+        const y0 = p0[i * 3 + 1];
+        if (h >= full) { pa[i * 3] = p0[i * 3]; pa[i * 3 + 1] = y0; pa[i * 3 + 2] = p0[i * 3 + 2]; ua[i * 2 + 1] = uv0[i * 2 + 1]; continue; }
+        if (h < tags.hide[i] - 1e-6) {
+          const k = tags.anchor[i];
+          pa[i * 3] = p0[k * 3]; pa[i * 3 + 1] = Math.min(p0[k * 3 + 1], base + h); pa[i * 3 + 2] = p0[k * 3 + 2];
+          continue;
+        }
+        const y = Math.min(y0, base + h);
+        pa[i * 3] = p0[i * 3]; pa[i * 3 + 1] = y; pa[i * 3 + 2] = p0[i * 3 + 2];
+        ua[i * 2 + 1] = Math.abs(na[i * 3 + 1]) < 0.5 ? uv0[i * 2 + 1] - (y0 - y) : uv0[i * 2 + 1];
+      }
+      pos.needsUpdate = true;
+      uv.needsUpdate = true;
+    }
+  }
+  return { heights, full, apply };
+}
+
 // ---------------------------------------------------------------- the view
 export function createLotView(lot, { materials, device = 'desktop' } = {}) {
   if (!materials) throw new Error('createLotView needs { materials } (createMaterials())');
@@ -628,7 +691,7 @@ export function createLotView(lot, { materials, device = 'desktop' } = {}) {
   let mode = 'up';
   let viewLevel = 0;
   let roofOverride = null;
-  let built = null; // { levels: [{ group, walls: [{ wall, full, stub, centre, normal, faces }] , floors }], roofs, site }
+  let built = null; // { levels: [{ group, walls: [{ wall, mid, n, rooms }], wallMeshes, cut, sides }], roofs, site }
   let lastCam = null;
 
   function build() {
@@ -660,6 +723,7 @@ export function createLotView(lot, { materials, device = 'desktop' } = {}) {
       const up = L.levels[li + 1];
       const upFloors = up ? up.floors : {};
       const walls = [];
+      const wb = new Builder();
       for (const w of lv.walls) {
         const sd = sideInfo[li][w.id];
         const sides = {
@@ -677,15 +741,16 @@ export function createLotView(lot, { materials, device = 'desktop' } = {}) {
         const ops = lv.openings.filter((o) => o.wall === w.id);
         const e = ext.get(w.id);
         const opts = { mats, base, H, ext: e.ext, free: e.free, sides, openings: ops, level: li, slabAbove };
-        const user = { kind: 'wall', wallId: w.id, level: li };
-        const bf = new Builder(); buildWall(bf, w, { ...opts, stub: false });
-        const bs = new Builder(); buildWall(bs, w, { ...opts, stub: true });
-        const full = new THREE.Group(); addAll(full, bf.meshes({ user }));
-        const stub = new THREE.Group(); addAll(stub, bs.meshes({ user }));
-        stub.visible = false;
-        lg.add(full, stub);
-        walls.push({ wall: w, full, stub, mid: [(w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2], n: [-d.dz, d.dx], rooms: sd });
+        wb.tag = { wall: walls.length };
+        buildWall(wb, w, opts);
+        walls.push({ wall: w, mid: [(w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2], n: [-d.dz, d.dx], rooms: sd });
       }
+      wb.tag = null;
+      const wallGroup = new THREE.Group();
+      wallGroup.name = 'walls';
+      addAll(wallGroup, wb.meshes({ user: { kind: 'wall', level: li } }));
+      lg.add(wallGroup);
+      const cut = wallCut(wallGroup.children, walls.length, base);
       // floors, stairs, rails
       const fb = new Builder();
       const hole = new Set();
@@ -705,7 +770,7 @@ export function createLotView(lot, { materials, device = 'desktop' } = {}) {
       addAll(stairs, sb.meshes({ user: { kind: 'stairs', level: li } }));
       lg.add(stairs);
       root.add(lg);
-      levels.push({ group: lg, walls, base });
+      levels.push({ group: lg, walls, base, wallMeshes: wallGroup.children, cut, sides: sideInfo[li] });
     }
     // roofs
     const roofs = new THREE.Group();
@@ -735,45 +800,44 @@ export function createLotView(lot, { materials, device = 'desktop' } = {}) {
     built = null;
   }
 
+  // the wall heights each level is easing toward (levels below the one viewed stand full; above it are hidden)
+  function targetsFor(i, cam) {
+    const lv = built.levels[i];
+    const ws = lv.walls.map((w) => w.wall);
+    const m = i === viewLevel ? mode : 'up';
+    const cuts = lotWallCuts(ws, lv.sides, cam || { x: 0, z: 0 }, m === 'cutaway' && !cam ? 'up' : m);
+    return wallTargets(ws, cuts, lv.cut.full);
+  }
   function apply() {
     if (!built) return;
     const top = built.levels.length - 1;
-    built.levels.forEach((lv, i) => {
-      lv.group.visible = i <= viewLevel;
-      for (const w of lv.walls) {
-        const cut = i === viewLevel ? wallState(w) : i < viewLevel ? false : true;
-        w.full.visible = !cut;
-        w.stub.visible = cut;
-      }
-    });
+    built.levels.forEach((lv, i) => { lv.group.visible = i <= viewLevel; });
     const roofVisible = roofOverride ?? (mode === 'up' && viewLevel >= top);
     built.roofs.visible = roofVisible;
   }
-  function wallState(w) {
-    if (mode === 'up') return false;
-    if (mode === 'down') return true;
-    return w.cut ?? false;
-  }
-
-  function update(camera) {
-    if (!built || mode !== 'cutaway' || !camera) return;
-    const p = camera.position;
-    // world -> lot local (the group may be placed in a neighborhood)
-    const local = group.worldToLocal(p.clone());
-    if (lastCam && lastCam.distanceToSquared(local) < 1e-4) return;
-    lastCam = local;
-    const lv = built.levels[viewLevel];
-    if (!lv) return;
-    let changed = false;
-    for (const w of lv.walls) {
-      const vx = local.x - w.mid[0], vz = local.z - w.mid[1];
-      const l = Math.hypot(vx, vz) || 1;
-      const d = (vx * w.n[0] + vz * w.n[1]) / l; // > 0: camera on side a
-      const far = d > 0 ? w.rooms.b : w.rooms.a;
-      const cut = Math.abs(d) > VIEW.cutDot && far >= 0;
-      if (cut !== w.cut) { w.cut = cut; changed = true; }
+  /** Move every wall's height toward its target by dt seconds (Infinity: jump there). */
+  function ease(cam, dt) {
+    for (let i = 0; i < built.levels.length; i++) {
+      const lv = built.levels[i];
+      const target = targetsFor(i, cam);
+      let moved = false;
+      for (let k = 0; k < target.length; k++) {
+        const v = dt === Infinity ? target[k] : easeTo(lv.cut.heights[k], target[k], dt, WALLS);
+        if (v !== lv.cut.heights[k]) { lv.cut.heights[k] = v; moved = true; }
+      }
+      if (moved) lv.cut.apply();
     }
-    if (changed) apply();
+  }
+  function camLocal(camera) {
+    if (!camera) return lastCam;
+    const v = group.worldToLocal(camera.position.clone());
+    lastCam = { x: v.x, z: v.z };
+    return lastCam;
+  }
+  /** Per frame: which walls drop for this camera (Cutaway), and ease the heights (dt seconds, default one frame). */
+  function update(camera, dt = 1 / 60) {
+    if (!built) return;
+    ease(camLocal(camera), dt);
   }
 
   const api = {
@@ -784,12 +848,10 @@ export function createLotView(lot, { materials, device = 'desktop' } = {}) {
     setWalls(m) {
       if (!['up', 'cutaway', 'down'].includes(m)) throw new Error(`wall mode ${m}`);
       mode = m;
-      lastCam = null;
       apply();
     },
     setLevel(n) {
       viewLevel = Math.max(0, Math.min(n, (built?.levels.length || 1) - 1));
-      lastCam = null;
       apply();
     },
     showRoof(v) { roofOverride = v; apply(); },
@@ -800,22 +862,21 @@ export function createLotView(lot, { materials, device = 'desktop' } = {}) {
       built = build();
       group.add(built.root);
       group.name = `lot:${current.id}`;
-      lastCam = null;
       viewLevel = Math.min(viewLevel, built.levels.length - 1);
       apply();
+      ease(lastCam, Infinity); // a rebuilt lot starts with its walls where they should be, no drop animation
     },
     /** Raycast walls: { wallId, side: 'a'|'b', level, point } or null. */
     pickWall(raycaster) {
       if (!built) return null;
-      const meshes = [];
-      built.levels.forEach((lv, i) => { if (i === viewLevel) for (const w of lv.walls) meshes.push(...(w.full.visible ? w.full.children : w.stub.children)); });
-      const hit = raycaster.intersectObjects(meshes, false)[0];
+      const lv = built.levels[viewLevel];
+      if (!lv) return null;
+      const hit = raycaster.intersectObjects(lv.wallMeshes, false).find((h) => h.face);
       if (!hit) return null;
-      const lv = built.levels[hit.object.userData.level];
-      const w = lv.walls.find((x) => x.wall.id === hit.object.userData.wallId);
+      const w = lv.walls[hit.object.geometry.userData.tags.wall[hit.face.a]];
       const local = group.worldToLocal(hit.point.clone());
       const s = (local.x - w.mid[0]) * w.n[0] + (local.z - w.mid[1]) * w.n[1];
-      return { wallId: w.wall.id, side: s >= 0 ? 'a' : 'b', level: hit.object.userData.level, point: local };
+      return { wallId: w.wall.id, side: s >= 0 ? 'a' : 'b', level: viewLevel, point: local };
     },
     /** Meshes for shadows/picking by kind. */
     meshes(kind) {

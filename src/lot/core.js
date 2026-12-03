@@ -20,6 +20,7 @@ export {
   addLandscape, removeLandscape, sideMaterial, supportTiles,
 } from './model.js';
 export { rooms, roomAt, regions, regionAt, wallSides, roomWallSides, triOf } from './rooms.js';
+export { WALLS, nextWallMode, wallModeOf, easeTo, lotWallCuts, wallTargets } from './cutaway.js';
 export { canPlace, doorTiles } from './place.js';
 export { walkGrid, findPath, createNav, unreachableObjects, cellOf, pathLength, DIRS } from './walk.js';
 export { roofPlan, roofArea } from './roof.js';

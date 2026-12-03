@@ -359,7 +359,7 @@ export function createMaterials({ device = 'desktop', texBase } = {}) {
     roof: (color) => get(`roof:${color}`, () => {
       const n = phone ? 256 : 512;
       const c = makeCanvas(n), h = makeCanvas(n);
-      P.shingles(c.getContext('2d'), n, rng(11), '#bdbdbd', h.getContext('2d'));
+      P.shingles(c.getContext('2d'), n, rng(11), '#ececec', h.getContext('2d'));
       grain(c, 0.12, 5, n / 2, n / 2);
       const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0 });
       m.map = prep(new THREE.CanvasTexture(c), L.scale.roof, true);
