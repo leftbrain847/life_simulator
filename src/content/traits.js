@@ -61,7 +61,7 @@ export const TRAITS = {
   romantic: {
     label: 'Romantic', desc: 'Always looking for a spark.',
     decay: { social: 1.1 }, likes: { flirt: 2, kiss: 1.8, hug: 1.3, listen_music: 1.2, dance_together: 1.6 },
-    social: { romanceMul: 1.3 },
+    social: { romanceMul: 1.3 }, flags: { romanceLean: true },
   },
   loner: {
     label: 'Loner', desc: 'Company is nice, in small doses.',
@@ -85,13 +85,13 @@ export const TRAITS = {
   },
   hot_headed: {
     label: 'Hot-Headed', desc: 'Quick to anger, quick to forget.',
-    likes: { argue: 2, insult: 1.4, work_out: 1.2 }, social: { meanMul: 1.3, accept: -0.03 },
+    likes: { argue: 2, insult: 1.4, work_out: 1.2 }, social: { meanMul: 1.3, accept: -0.03 }, flags: { meanLean: true },
     conflicts: ['kind'],
   },
   goofball: {
     label: 'Goofball', desc: 'Can not resist a joke.',
     decay: { fun: 1.1 }, likes: { joke: 2.2, tickle: 1.6, play_games: 1.3, watch_tv: 1.2, play_with_toys: 1.4 },
-    social: { accept: 0.03 }, moodlets: { joke: 'laughing' }, conflicts: ['snob'],
+    social: { accept: 0.03 }, moodlets: { joke: 'laughing' }, flags: { idleLaugh: 0.3 }, conflicts: ['snob'],
   },
   snob: {
     label: 'Snob', desc: 'Only the finer things, please.',
@@ -101,12 +101,12 @@ export const TRAITS = {
   kind: {
     label: 'Kind', desc: 'Goes out of the way for others.',
     likes: { compliment: 2, hug: 1.6, apologize: 2, insult: 0.05, argue: 0.2 }, social: { friendshipMul: 1.15, accept: 0.04 },
-    conflicts: ['mean', 'hot_headed'],
+    flags: { forgiveMul: 1.75 }, conflicts: ['mean', 'hot_headed'],
   },
   mean: {
     label: 'Mean', desc: 'Enjoys a little cruelty.',
     likes: { insult: 2, argue: 1.4, compliment: 0.4, hug: 0.5 }, social: { accept: -0.06, meanMul: 1.2 },
-    moodlets: { insult: 'smug' }, conflicts: ['kind'],
+    moodlets: { insult: 'smug' }, flags: { meanLean: true }, conflicts: ['kind'],
   },
   clumsy: {
     label: 'Clumsy', desc: 'Things just... happen.',

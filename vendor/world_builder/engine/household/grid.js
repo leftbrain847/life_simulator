@@ -8,6 +8,7 @@
 //    edges whose midpoint is within half the door's width of `at`.
 // If createWorld got a `pathfinder` ({ walkGrid, findPath } from src/lot), it is used instead of the built-in grid.
 import { env, itemOf, objectsOn } from './world.js';
+import { GAME } from './game.js';
 import { findPathGrid, simplifyPath } from './path.js';
 
 const NON_BLOCKING_TAGS = ['rug', 'puddle', 'ceiling', 'wall', 'small', 'mess'];
@@ -17,7 +18,7 @@ export function itemBlocks(item) {
   if (item.blocks != null) return !!item.blocks;
   if (item.wallMounted || item.onSurface) return false;
   if (item.category === 'build' || item.category === 'lighting' && (item.tags || []).includes('ceiling')) return false;
-  if (/^(rug_|door_|window_|ceiling_|wall_light|painting|clock_wall|mirror_wall|plant_small|lamp_table)/.test(item.id)) return false;
+  if (GAME.kinds?.walkOver?.test(item.id)) return false; // the game's own catalog conventions
   if ((item.tags || []).some((t) => NON_BLOCKING_TAGS.includes(t))) return false;
   return true;
 }

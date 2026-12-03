@@ -4,19 +4,17 @@
 import { SIM, NEEDS } from './config.js';
 import { rand, pickWeighted, randRange, randInt } from './rng.js';
 import { dist } from './util.js';
-import { itemOf, objectsOn, presentOn, traitsOf } from './world.js';
+import { itemOf, objectsOn, presentOn, traitsOf, traitFlag } from './world.js';
 import { INTERACTIONS, labelOf } from './interactions.js';
 import { gainScore, discomfort, decayMul } from './needs.js';
 import { makeOrder, makeCtx, availability } from './actions.js';
 import { centerOf, nearestOpen } from './grid.js';
 import { freeSpots, isKind } from './objects.js';
 import { socialAppeal, acceptChance } from './socials.js';
-import { SOCIALS } from '../content/socials.js';
-import { WANTS } from '../content/aspirations.js';
+import { SOCIALS } from './game.js';
+import { WANTS } from './game.js';
 
 const A = SIM.autonomy;
-const GUEST_OK = new Set(['grab_snack', 'grab_plate', 'eat', 'use_toilet', 'wash_hands', 'sit', 'watch_tv', 'play_games', 'browse_web',
-  'read_book', 'listen_music', 'dance', 'play_chess', 'play_instrument', 'play_with_toys']);
 
 function traitLike(nb, def) {
   let m = 1;
@@ -34,7 +32,7 @@ function wantBonus(nb, def, arg) {
     if (!d) continue;
     if ((d.type === 'do' || d.type === 'social') && d.id === def.id) b += 9;
     if (d.type === 'skill_up' && def.skill && (!d.skill || d.skill === def.skill.name)) b += 5;
-    if (d.type === 'skill_up' && def.id === 'read_book' && arg && d.skill === arg) b += 6;
+    if (d.type === 'skill_up' && def.argIsSkill && arg && d.skill === arg) b += 6;
   }
   return b;
 }
@@ -83,7 +81,7 @@ function candidateScore(world, nb, def, ctx, d) {
 
 function lookahead(world, nb, def, ads, est) {
   let pen = 0;
-  const sleeping = def.id === 'sleep' || def.id === 'nap';
+  const sleeping = !!def.sleeps;
   for (const n of PHYSIO) {
     if ((ads[n] || 0) > 0) continue;
     let rate = (SIM.needs.decayPerHour[n] / 60) * decayMul(world, nb, n);
@@ -103,7 +101,7 @@ export function chooseAction(world, nb) {
   const cands = candidates(world, nb, lotObjs);
   const order = pickFrom(world, nb, cands, fire);
   // during a fire, anyone not fighting it runs from it
-  if (fire && order.base !== 'extinguish') return panicOrder(world, nb, fire);
+  if (fire && !INTERACTIONS[order.base]?.urgent) return panicOrder(world, nb, fire);
   return order;
 }
 
@@ -123,7 +121,7 @@ function candidates(world, nb, lotObjs) {
   const consider = (id, target, d, extra = {}) => {
     const def = INTERACTIONS[id.split(':')[0]];
     if (!def || !def.autonomous || def.player || def.hidden) return;
-    if (guest && !GUEST_OK.has(def.id) && def.category !== 'social') return;
+    if (guest && !def.guests && def.category !== 'social') return;
     if (nb.npc && !guest) return;
     const key = `${id}@${target.id || target.kind}`;
     if (failedRecently(nb, key, world.t)) return;
@@ -143,33 +141,30 @@ function candidates(world, nb, lotObjs) {
     if (!item) continue;
     const d = dist(nb.pos, centerOf(o, item));
     const ids = new Set(item.interactions || []);
-    for (const id of ['clean', 'repair', 'extinguish', 'grab_plate']) if (INTERACTIONS[id].applies(o, world)) ids.add(id);
+    for (const def of Object.values(INTERACTIONS)) if (def.implicit && def.applies?.(o, world)) ids.add(def.id);
     const anyFree = freeSpots(world, o, nb.id).length > 0;
     for (const id of ids) {
       const def = INTERACTIONS[id];
       if (!def) continue;
-      // most things need a free spot on the object itself (watching TV and reading pick a seat instead)
-      if (!anyFree && !['watch_tv', 'read_book', 'listen_music', 'eat'].includes(id)) continue;
-      if (id === 'read_book' && !nb.wants.some((w) => WANTS[w.id]?.deed.type === 'skill_up')) consider(id, { kind: 'object', id: o.id }, d);
-      else if (id === 'read_book') {
-        consider(id, { kind: 'object', id: o.id }, d);
-        for (const w of nb.wants) if (w.id.startsWith('skill_') && w.id !== 'skill_any') consider(`read_book:${w.id.slice(6)}`, { kind: 'object', id: o.id }, d, { arg: w.id.slice(6) });
-      } else if (id === 'find_job') consider(id, { kind: 'object', id: o.id }, d);
-      else consider(id, { kind: 'object', id: o.id }, d);
+      // most things need a free spot on the object itself (anySpot: it finds a seat elsewhere, like watching a screen)
+      if (!anyFree && !def.anySpot) continue;
+      consider(id, { kind: 'object', id: o.id }, d);
+      // argument variants free will may pick (e.g. studying the skill a want asks for)
+      for (const arg of def.autoArgs?.(world, nb) || []) consider(`${id}:${arg}`, { kind: 'object', id: o.id }, d, { arg });
     }
   }
-  // self (phone, homework, eating a plate in hand)
+  // self (things done where one stands)
   for (const def of Object.values(INTERACTIONS)) {
     if (!def.on || !String(def.on).split('|').includes('self') && def.on !== 'any') continue;
     consider(def.id, { kind: 'self' }, 0);
   }
-  // other neighbors: socials and baby care
+  // other neighbors: socials, and the game's care interactions for babies
   for (const other of presentOn(world, nb.at)) {
     if (other.id === nb.id) continue;
     const d = dist(nb.pos, other.pos);
     if (other.age === 'baby') {
       if (guest || nb.household !== other.household) continue;
-      for (const id of ['feed_baby', 'change_diaper', 'play_with_baby']) consider(id, { kind: 'neighbor', id: other.id }, d);
+      for (const def of Object.values(INTERACTIONS)) if (def.on === 'neighbor' && def.applies?.(other)) consider(def.id, { kind: 'neighbor', id: other.id }, d);
       continue;
     }
     if (other.action?.sleeping || other.away) continue;
@@ -223,7 +218,7 @@ function idleOrder(world, nb) {
 
 function pickIdleAnim(world, nb) {
   if (nb.mood < -45) return 'cry';
-  if (nb.traits.includes('goofball') && rand(world) < 0.3) return 'laugh';
+  if (rand(world) < traitFlag(nb, 'idleLaugh', 0)) return 'laugh';
   return rand(world) < 0.3 ? 'think' : 'idle';
 }
 

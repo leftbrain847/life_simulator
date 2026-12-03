@@ -1,5 +1,5 @@
 // The sim's pathfinder, backed by the lot model's walk grid (src/lot createNav: walls, doors, furniture, diagonals).
-// The sim asks for tile cells between two tiles of one level (src/sim/grid.js pathBetween); the lot answers in metre
+// The sim asks for tile cells between two tiles of one level (engine/household/grid.js pathBetween); the lot answers in metre
 // waypoints. Navs are cached per world and lot and rebuilt when the sim bumps the lot's layout revision. Pure.
 import { objectsOn } from './game.js';
 

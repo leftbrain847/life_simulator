@@ -1,33 +1,25 @@
 // Object helpers: what kind of thing an item is, whether it works, free spots, finding the nearest one.
 import { itemOf, objectsOn } from './world.js';
+import { GAME } from './game.js';
 import { spotsOf, spotPoint, centerOf, spotIsOn } from './grid.js';
 import { dist, clamp } from './util.js';
 
-// kind detection from catalog tags first, then the id (so any catalog using the canonical ids works)
-const KINDS = [
-  ['crib', /^crib/], ['fridge', /^fridge/], ['stove', /^stove/], ['microwave', /^microwave/], ['counter', /^counter/],
-  ['sink', /^sink/], ['toilet', /^toilet/], ['shower', /^shower/], ['bathtub', /^bathtub/], ['bed', /^bed_/],
-  ['sofa', /^(sofa|loveseat)/], ['chair', /^(chair|stool|bench)/], ['dining_table', /^table_dining/], ['table', /^table_/],
-  ['desk', /^desk/], ['tv', /^tv_/], ['computer', /^computer/], ['bookshelf', /^bookshelf/], ['stereo', /^stereo/],
-  ['treadmill', /^treadmill/], ['exercise_machine', /^exercise/], ['easel', /^easel/], ['guitar', /^guitar/],
-  ['piano', /^piano/], ['mirror', /^mirror/], ['chess_table', /^chess/], ['toy_box', /^toy_box/], ['trash_can', /^trash/],
-  ['dishwasher', /^dishwasher/], ['game_console', /^game_console/], ['phone', /^phone/], ['puddle', /^puddle/],
-];
-
+// What kind of thing an item is: its catalog tags, plus the game's rules (game.kinds):
+//   { byId: [[kind, RegExp on item id]], implies: { kind: [kinds it also is] }, byCategory: [categories that are kinds] }
+// The engine itself relies on a few kinds: 'seat' and 'bed' (also any item offering 'sit' / 'sleep'), 'crib', 'puddle'.
+// The cache is keyed by the game, so a second game re-derives kinds.
 export function kindsOf(item) {
   if (!item) return [];
-  if (item._kinds) return item._kinds;
+  const rules = GAME.kinds || {};
+  if (item._kinds && item._kinds.rules === rules) return item._kinds.list;
   const out = new Set(item.tags || []);
-  for (const [k, re] of KINDS) if (re.test(item.id)) out.add(k);
-  if (out.has('sofa')) out.add('seat');
-  if (out.has('chair')) out.add('seat');
-  if (out.has('bed')) out.add('lie');
-  if (out.has('counter') || out.has('table') || out.has('dining_table') || out.has('desk') || out.has('stove')) out.add('surface');
-  if (item.category === 'electronics') out.add('electronics');
-  if (item.category === 'plumbing') out.add('plumbing');
-  const kinds = [...out];
-  try { Object.defineProperty(item, '_kinds', { value: kinds, enumerable: false }); } catch { /* frozen item */ }
-  return kinds;
+  if (item.id === 'puddle') out.add('puddle');
+  for (const [k, re] of rules.byId || []) if (re.test(item.id)) out.add(k);
+  for (const c of rules.byCategory || []) if (item.category === c) out.add(c);
+  for (let pass = 0; pass < 2; pass++) for (const k of [...out]) for (const x of rules.implies?.[k] || []) out.add(x);
+  const list = [...out];
+  try { Object.defineProperty(item, '_kinds', { value: { rules, list }, enumerable: false, configurable: true }); } catch { /* frozen item */ }
+  return list;
 }
 export const isKind = (item, k) => kindsOf(item).includes(k);
 export const isSeat = (item) => isKind(item, 'seat') || (item?.interactions || []).includes('sit');

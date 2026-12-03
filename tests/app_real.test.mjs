@@ -104,7 +104,7 @@ test('HUD readers: the real queue (labels, cancellable) and a job from careerOf'
 });
 
 test('stand-in starter homes: the real sim can walk from the street into (nearly) every open tile', async () => {
-  const G = await import('../src/sim/grid.js');
+  const G = await import('../vendor/world_builder/engine/household/grid.js');
   const { world } = fresh();
   for (const h of lotApi.starterHomes()) {
     const L = world.lots[h.id], g = G.gridFor(world, L.id, 0);

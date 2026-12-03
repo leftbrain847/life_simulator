@@ -1,6 +1,6 @@
-// Work and school: schedules, carpool, pay, performance, promotions, retirement; plus household bills.
+// Work and school: schedules, the warning before a shift, pay, performance, promotions, retirement; household bills.
 import { SIM } from './config.js';
-import { CAREERS } from '../content/careers.js';
+import { CAREERS } from './game.js';
 import { DAY, dayOf } from './clock.js';
 import { clamp } from './util.js';
 import { emit, fullName, earn, lotEntry, itemOf, objectsOn, traitFlag, removeObject } from './world.js';
@@ -295,4 +295,14 @@ function repossess(world, hh) {
     emit(world, 'repo', null, { item: pick.item.name || pick.item.id, amount: hh.bills, hid: hh.id });
   }
   hh.bills = 0; hh.billsDue = null;
+}
+
+// pay the household's open bills now (the game's "pay bills" interaction calls this)
+export function payBillsNow(world, nb) {
+  const hh = world.households[nb.household];
+  if (!hh?.bills || hh.funds < hh.bills) return false;
+  hh.funds -= hh.bills;
+  emit(world, 'bills_paid', nb.id, { amount: hh.bills });
+  hh.bills = 0; hh.billsDue = null; hh.billsSince = null;
+  return true;
 }

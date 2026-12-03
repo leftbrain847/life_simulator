@@ -1,10 +1,11 @@
 // Skills 0..10 stored as a float level (3.4 = level 3, 40% to level 4). XP cost grows with the level.
 import { skillText } from './text.js';
-import '../../vendor/world_builder/engine/mold.js'; // the engine's entry: load it before skills.js (they import each other)
-import { xpForLevel } from '../../vendor/world_builder/engine/skills.js';
-import { SIM, SKILLS } from './config.js';
+import '../mold.js'; // the engine's entry: load it before skills.js (they import each other)
+import { xpForLevel } from '../skills.js';
+import { SIM } from './config.js';
+import { SKILLS } from './game.js';
 import { traitsOf, emit, fullName } from './world.js';
-import { REWARDS } from '../content/aspirations.js';
+import { REWARDS } from './game.js';
 import { addMoodlet } from './mood.js';
 import { noteDeed } from './wants.js';
 
@@ -19,8 +20,8 @@ export function skillMul(nb, skill) {
   let m = 1;
   for (const t of traitsOf(nb)) m *= t.skillMul?.[skill] ?? 1;
   for (const p of nb.perks || []) m *= REWARDS[p]?.perk?.skillMul ?? 1;
-  if (nb.age === 'child') m *= skill === 'creativity' || skill === 'logic' ? 1.2 : 0.8;
-  if (nb.age === 'elder') m *= 0.9;
+  const byAge = SIM.skills.ageMul[nb.age];
+  if (byAge) m *= byAge[skill] ?? byAge.all ?? 1; // e.g. children learn some skills faster (game tuning)
   return m;
 }
 

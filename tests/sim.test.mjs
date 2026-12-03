@@ -2,10 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureWorld, FIXTURE_CATALOG } from '../src/sim/fixtures.js';
-import { createWorld, step, save, load, clockOf, interactionsFor, enqueue, cancel, queueOf, objectsOn, moodOf, needLabel, relationshipOf, householdOf } from '../src/sim/index.js';
-import { findPathGrid } from '../src/sim/path.js';
-import { gridFor, pathBetween, roomAt, spotPoint } from '../src/sim/grid.js';
-import { rand } from '../src/sim/rng.js';
+import { createWorld, step, save, load, clockOf, interactionsFor, enqueue, cancel, queueOf, objectsOn, moodOf, needLabel, relationshipOf, householdOf, alphaOf, SIM } from '../src/sim/index.js';
+import { findPathGrid } from '../vendor/world_builder/engine/household/path.js';
+import { gridFor, pathBetween, roomAt, spotPoint } from '../vendor/world_builder/engine/household/grid.js';
+import { rand } from '../vendor/world_builder/engine/household/rng.js';
 
 const objOf = (world, item) => objectsOn(world, 'lot_good').find((o) => o.item === item);
 
@@ -70,8 +70,8 @@ test('save/load round-trips and replays identically', async () => {
 
 test('events carry plain parameters; the words come from the text table', async () => {
   const { world, who } = await fixtureWorld({ seed: 5, autonomy: false });
-  const { emit } = await import('../src/sim/world.js');
-  const { setTexts } = await import('../src/sim/text.js');
+  const { emit } = await import('../vendor/world_builder/engine/household/world.js');
+  const { GAME } = await import('../vendor/world_builder/engine/household/game.js');
   const leo = who('Leo');
   const ev = emit(world, 'promotion', leo.id, { level: 2, title: 'Junior Dev', pay: 30, bonus: 240 });
   assert.equal(ev.title, 'Junior Dev');
@@ -83,13 +83,15 @@ test('events carry plain parameters; the words come from the text table', async 
   // couples who start out together already had their first kiss
   const maya = who('Maya');
   {
-    const { getRel, hasFlag } = await import('../src/sim/relationships.js');
+    const { getRel, hasFlag } = await import('../vendor/world_builder/engine/household/relationships.js');
     assert.ok(hasFlag(getRel(world, maya.id, leo.id), 'kissed'));
   }
-  setTexts({ EVENT_TEXT: { promotion: (p, h) => `${h.first(p.who)} -> ${p.title}` } });
+  // another text table (the game's texts are swappable)
+  const texts = GAME.texts;
+  GAME.texts = { ...texts, EVENT_TEXT: { promotion: (p, h) => `${h.first(p.who)} -> ${p.title}` } };
   try {
     assert.equal(emit(world, 'promotion', leo.id, { title: 'Lead' }).text, 'Leo -> Lead');
-  } finally { setTexts({}); }
+  } finally { GAME.texts = texts; }
 });
 
 test('needs decay over time and the UI helpers read them', async () => {
@@ -174,4 +176,28 @@ test('paths: A* goes around walls and through doors; rooms split at walls', asyn
   const box = { w: 5, d: 5, passable: (x, z) => !(x === 2 && z === 2) && !(Math.abs(x - 2) === 1 || Math.abs(z - 2) === 1) || (x === 2 && z === 2) };
   assert.equal(findPathGrid({ ...box, passable: (x, z) => (x === 2 && z === 2) || !(Math.abs(x - 2) <= 1 && Math.abs(z - 2) <= 1) }, { x: 0, z: 0 }, { x: 2, z: 2 }, { allowGoal: false }), null);
   assert.ok(g.w === 20 && g.d === 16);
+});
+
+test('after every tick prev is where the tick began, so a renderer can blend between ticks', async () => {
+  const { world, who } = await fixtureWorld({ seed: 3 });
+  const leo = who('Leo');
+  step(world, SIM.tickMinutes); // the first tick places everyone (a jump: prev = pos, nothing to blend)
+  let moved = 0;
+  for (let i = 0; i < 400; i++) {
+    const before = { x: leo.pos.x, z: leo.pos.z };
+    step(world, SIM.tickMinutes);
+    assert.deepEqual(leo.prev, before);
+    if (leo.pos.x !== before.x || leo.pos.z !== before.z) moved++;
+  }
+  assert.ok(moved > 10, 'Leo walked somewhere');
+  step(world, SIM.tickMinutes * 2.5); // whole ticks run, the half stays in world.acc
+  assert.ok(Math.abs(world.acc - SIM.tickMinutes * 0.5) < 1e-6);
+  assert.ok(alphaOf(world) > 0.49 && alphaOf(world) < 0.51);
+});
+
+test('one big step is the same as many single ticks (the sim layer runs the engine tick by tick)', async () => {
+  const a = (await fixtureWorld({ seed: 9 })).world, b = (await fixtureWorld({ seed: 9 })).world;
+  assert.equal(step(a, 180), 180 / SIM.tickMinutes);
+  for (let i = 0; i < 180 / SIM.tickMinutes; i++) step(b, SIM.tickMinutes);
+  assert.equal(save(a), save(b));
 });

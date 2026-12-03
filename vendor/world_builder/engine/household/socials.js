@@ -2,12 +2,12 @@
 // (partner, engaged, married, moving in, trying for a baby).
 import { actionLabel } from './text.js';
 import { SIM } from './config.js';
-import { SOCIALS } from '../content/socials.js';
-import { TRAITS } from '../content/traits.js';
-import { REWARDS } from '../content/aspirations.js';
+import { SOCIALS } from './game.js';
+import { TRAITS } from './game.js';
+import { REWARDS } from './game.js';
 import { rand, chance, randInt } from './rng.js';
 import { clamp, dist } from './util.js';
-import { emit, fullName, traitsOf, hasTrait, presentOn } from './world.js';
+import { emit, fullName, traitsOf, hasTrait, presentOn, traitFlag } from './world.js';
 import { getRel, hasFlag, setFlag, adjustRel, romanceEligible, partnerOf, isFamily } from './relationships.js';
 import { addNeed } from './needs.js';
 import { addMoodlet } from './mood.js';
@@ -19,48 +19,47 @@ import { moveIn, conceive } from './life.js';
 import { sendHome } from './visitors.js';
 
 function busyReason(other) {
-  if (other.age === 'baby') return 'Too young';
-  if (other.away) return 'Not here';
+  if (other.age === 'baby') return 'too_young';
+  if (other.away) return 'not_here';
   const a = other.action;
   if (!a) return null;
-  if (a.sleeping) return 'Sleeping';
+  if (a.sleeping) return 'sleeping';
   const def = INTERACTIONS[a.base];
-  if (def?.uninterruptible || def?.urgent) return 'Busy';
-  if (a.base === 'respond' || def?.category === 'social' && a.phase === 'do') return 'Busy talking';
-  if (['use_toilet', 'take_shower', 'take_bath'].includes(a.base) && a.phase === 'do') return 'Busy';
+  if (def?.uninterruptible || def?.urgent) return 'busy';
+  if (a.base === 'respond' || def?.category === 'social' && a.phase === 'do') return 'busy_talking';
+  if (def?.private && a.phase === 'do') return 'busy';
   return null;
 }
 
 // can actor do social s with other? null or a reason
 export function socialGate(world, nb, other, s, id) {
-  if (!other || other.id === nb.id) return 'Not possible';
+  if (!other || other.id === nb.id) return 'not_possible';
   const r = getRel(world, nb.id, other.id, false);
   const f = r?.friendship || 0, ro = r?.romance || 0;
-  if (s.maxKnown && hasFlag(r, 'met') && id === 'greet' && f > 10) return 'Already know each other';
-  if (s.minFriendship != null && f < s.minFriendship) return 'Not close enough';
-  if (s.maxFriendship != null && f > s.maxFriendship) return 'No need';
-  if (s.minRomance != null && ro < s.minRomance) return 'Not enough romance';
-  if (s.needsGrudge && !hasFlag(r, 'grudge') && f >= 0) return 'Nothing to apologize for';
-  if (s.romantic) {
-    if (!romanceEligible(world, nb, other)) return 'Not appropriate';
-  }
+  // who may be romantic with whom comes first, so menus hide these rather than show them greyed out
+  if (s.romantic && !romanceEligible(world, nb, other)) return 'not_appropriate';
+  if (s.maxKnown && hasFlag(r, 'met') && f > 10) return 'already_met';
+  if (s.minFriendship != null && f < s.minFriendship) return 'not_close';
+  if (s.maxFriendship != null && f > s.maxFriendship) return 'no_need';
+  if (s.minRomance != null && ro < s.minRomance) return 'not_enough_romance';
+  if (s.needsGrudge && !hasFlag(r, 'grudge') && f >= 0) return 'no_grudge';
   switch (s.needs) {
-    case 'partner': if (!hasFlag(r, 'partner') || hasFlag(r, 'engaged') || hasFlag(r, 'married')) return 'Must be partners first'; break;
-    case 'engaged': if (!hasFlag(r, 'engaged')) return 'Must be engaged'; break;
+    case 'partner': if (!hasFlag(r, 'partner') || hasFlag(r, 'engaged') || hasFlag(r, 'married')) return 'need_partner'; break;
+    case 'engaged': if (!hasFlag(r, 'engaged')) return 'need_engaged'; break;
     case 'close':
-      if (nb.household === other.household) return 'Already live together';
-      if (!(hasFlag(r, 'partner') || f >= SIM.social.labels.bestFriend)) return 'Must be partners or best friends';
-      if ((world.households[nb.household]?.members.length || 0) >= SIM.social.householdMax) return 'Household is full';
-      if (nb.at !== nb.lot) return 'Only at home';
+      if (nb.household === other.household) return 'live_together';
+      if (!(hasFlag(r, 'partner') || f >= SIM.social.labels.bestFriend)) return 'need_close';
+      if ((world.households[nb.household]?.members.length || 0) >= SIM.social.householdMax) return 'household_full';
+      if (nb.at !== nb.lot) return 'only_home';
       break;
     case 'couple_home':
-      if (!hasFlag(r, 'partner')) return 'Must be partners';
-      if (nb.household !== other.household) return 'Must live together';
-      if (nb.age !== 'adult' || other.age !== 'adult') return 'Both must be adults';
-      if (nb.pregnant || other.pregnant || world.pending.some((p) => p.kind === 'adoption' && p.household === nb.household)) return 'Already expecting';
-      if ((world.households[nb.household]?.members.length || 0) >= SIM.social.householdMax) return 'Household is full';
+      if (!hasFlag(r, 'partner')) return 'need_partner';
+      if (nb.household !== other.household) return 'need_live_together';
+      if (nb.age !== 'adult' || other.age !== 'adult') return 'need_adults';
+      if (nb.pregnant || other.pregnant || world.pending.some((p) => p.kind === 'adoption' && p.household === nb.household)) return 'expecting';
+      if ((world.households[nb.household]?.members.length || 0) >= SIM.social.householdMax) return 'household_full';
       break;
-    case 'visitor': if (!other.visit) return 'Not a guest'; break;
+    case 'visitor': if (!other.visit) return 'not_guest'; break;
     default: break;
   }
   return busyReason(other);
@@ -77,7 +76,7 @@ export function acceptChance(world, nb, other, s, id) {
     if (t.likes?.[id]) p += (t.likes[id] - 1) * 0.12;
   }
   for (const perk of nb.perks || []) p += REWARDS[perk]?.perk?.accept || 0;
-  p += Math.min(10, nb.skills.charisma) * 0.015;
+  p += Math.min(10, nb.skills[SIM.social.skill] || 0) * 0.015;
   if (nb.needs.hygiene < 20) p -= S.smellyPenalty;
   if (s.romantic) {
     const op = partnerOf(world, other.id);
@@ -97,7 +96,7 @@ function deltaMul(world, nb, other, s, id) {
     ro *= t.social?.romanceMul || 1;
     if (isFamily(world, nb.id, other.id)) f *= t.social?.familyMul || 1;
   }
-  f *= 1 + Math.min(10, nb.skills.charisma) * 0.04;
+  f *= 1 + Math.min(10, nb.skills[SIM.social.skill] || 0) * 0.04;
   return { f, ro };
 }
 
@@ -125,7 +124,7 @@ export function socialDefs() {
         if (ctx.other) addNeed(ctx.other, 'social', S.socialPerMinute * k * m);
         if (s.fun && act.data.accepted) { addNeed(ctx.nb, 'fun', s.fun * S.funPerMinuteFunny * m); if (ctx.other) addNeed(ctx.other, 'fun', s.fun * S.funPerMinuteFunny * m); }
         if (s.category === 'mean') addNeed(ctx.other || ctx.nb, 'fun', -0.3 * m);
-        practice(ctx.world, ctx.nb, 'charisma', m, 0.12);
+        if (SIM.social.skill) practice(ctx.world, ctx.nb, SIM.social.skill, m, SIM.social.skillRate);
       },
       done: (ctx, act) => socialDone(ctx, act, s, id),
     };
@@ -184,15 +183,18 @@ function socialDone(ctx, act, s, id) {
   }
   if (firstMeet) for (const x of [nb, other]) noteDeed(world, x, { type: 'meet' });
   if (s.category === 'mean') setFlag(getRel(world, nb.id, other.id), 'grudge');
-  if (id === 'apologize' && ok) setFlag(getRel(world, nb.id, other.id), 'grudge', false);
-  if (ok) lifeSteps(world, nb, other, id);
+  if (s.forgives && ok) setFlag(getRel(world, nb.id, other.id), 'grudge', false);
+  if (ok) lifeSteps(world, nb, other, s);
   if (ok && (s.category === 'romantic') ) jealousy(world, nb, other);
 }
 
-function lifeSteps(world, nb, other, id) {
+// what an accepted social does to the pair, by its effect: kiss, engage, marry, move_in, conceive, send_home;
+// romanceStep: it can turn a close pair into partners
+function lifeSteps(world, nb, other, s) {
   const r = getRel(world, nb.id, other.id);
   const S = SIM.social;
-  if (id === 'kiss') {
+  const fx = s.effect;
+  if (fx === 'kiss') {
     nb.stats.kisses++; other.stats.kisses++;
     if (!hasFlag(r, 'kissed')) {
       setFlag(r, 'kissed');
@@ -200,7 +202,7 @@ function lifeSteps(world, nb, other, id) {
       emit(world, 'kiss', nb.id, { with: other.id });
     }
   }
-  if ((id === 'kiss' || id === 'flirt') && !hasFlag(r, 'partner') && r.romance >= S.partnerAt.romance && r.friendship >= S.partnerAt.friendship) {
+  if (s.romanceStep && !hasFlag(r, 'partner') && r.romance >= S.partnerAt.romance && r.friendship >= S.partnerAt.friendship) {
     const pa = partnerOf(world, nb.id), pb = partnerOf(world, other.id);
     if (!pa && !pb) {
       setFlag(r, 'partner');
@@ -208,22 +210,22 @@ function lifeSteps(world, nb, other, id) {
       noteDeed(world, nb, { type: 'rel', label: 'partner' }); noteDeed(world, other, { type: 'rel', label: 'partner' });
     }
   }
-  if (id === 'propose') {
+  if (fx === 'engage') {
     setFlag(r, 'engaged');
     emit(world, 'engaged', nb.id, { with: other.id });
     noteDeed(world, nb, { type: 'rel', label: 'engaged' }); noteDeed(world, other, { type: 'rel', label: 'engaged' });
   }
-  if (id === 'get_married') {
+  if (fx === 'marry') {
     setFlag(r, 'engaged', false); setFlag(r, 'married');
     emit(world, 'married', nb.id, { with: other.id });
     noteDeed(world, nb, { type: 'rel', label: 'married' }); noteDeed(world, other, { type: 'rel', label: 'married' });
   }
-  if (id === 'ask_to_move_in') moveIn(world, other.id, nb.household);
-  if (id === 'try_for_baby') {
+  if (fx === 'move_in') moveIn(world, other.id, nb.household);
+  if (fx === 'conceive') {
     if (chance(world, SIM.family.pregnancyChance)) conceive(world, nb, other);
     else emit(world, 'try_baby', nb.id, { with: other.id });
   }
-  if (id === 'say_goodbye' && other.visit) sendHome(world, other);
+  if (fx === 'send_home' && other.visit) sendHome(world, other);
 }
 
 function jealousy(world, nb, other) {
@@ -244,27 +246,26 @@ export function socialAppeal(world, nb, other, id) {
   const r = getRel(world, nb.id, other.id, false);
   const f = r?.friendship || 0, ro = r?.romance || 0;
   const met = hasFlag(r, 'met');
-  if (!met && id !== 'greet') return 0;
-  if (id === 'greet') return met ? 0 : 1.6;
-  let w = 1;
+  if (s.introduces) return met ? 0 : 1.6; // the one social for strangers
+  if (!met) return 0;
+  let w = s.autoWeight ?? 1;
   if (s.category === 'romantic') {
     const committed = partnerOf(world, nb.id);
     if (committed && committed !== other.id) return 0;
     if (partnerOf(world, other.id) && partnerOf(world, other.id) !== nb.id) return 0;
-    const lean = ro >= 15 || hasTrait(nb, 'romantic') || (f >= 45 && rand(world) < 0.25);
+    const lean = ro >= 15 || traitFlag(nb, 'romanceLean', false) || (f >= 45 && rand(world) < 0.25);
     if (!lean) return 0;
     w = 0.7 + ro / 60;
   }
   if (s.category === 'mean') {
-    const nasty = hasTrait(nb, 'mean') || hasTrait(nb, 'hot_headed');
+    const nasty = traitFlag(nb, 'meanLean', false);
     if (!(f < -25 || (nasty && (f < 10 || nb.mood < -20)))) return 0;
     w = 0.6;
   }
-  if (id === 'apologize') w = hasTrait(nb, 'kind') ? 1.4 : 0.8;
-  if (id === 'say_goodbye') return 0;
-  // deeper talks are for friends; small talk for acquaintances
-  if (id === 'chat' && f > 50) w *= 0.7;
-  if (id === 'deep_talk' || id === 'hug') w *= 0.8 + f / 100;
+  if (s.forgives) w *= traitFlag(nb, 'forgiveMul', 1);
+  // small talk is for acquaintances (smallTalk); deeper things grow with friendship (closeness)
+  if (s.smallTalk && f > 50) w *= 0.7;
+  if (s.closeness) w *= 0.8 + f / 100;
   for (const t of traitsOf(nb)) if (t.likes?.social) w *= t.likes.social;
   return w;
 }
