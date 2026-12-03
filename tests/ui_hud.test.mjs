@@ -147,3 +147,11 @@ test('toasts: quiet kinds go to the log only, wants in one batch add up, repeats
   assert.equal(p[0].text, '2 wants done! +125 points');
   assert.equal(p[0].who, null);
 });
+
+test('pie columns leave room above the top row for the name and note', () => {
+  const L = pieLayout(3, 200, 120, 112, 390, 844, 70, 150);
+  const top = Math.min(...L.items.map((i) => i.y)) - L.cy;
+  assert.ok(L.labelY != null && L.labelY + 26 + 24 <= top - 22, `name ${L.labelY} above row ${top}`);
+  assert.ok(L.cy + L.labelY >= 0, 'name on screen');
+  assert.equal(pieLayout(4, 600, 400, 112, 1200, 800).labelY, null);
+});

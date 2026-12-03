@@ -371,7 +371,7 @@ input[type=range].nb-range { width: 100%; accent-color: var(--coral); min-height
    (it is the way back to Live on a phone) and the tips wait until Live */
 .nb-hud.mode-build .nb-modes, .nb-hud.mode-buy .nb-modes { top: calc(64px + var(--sat)); bottom: auto; z-index: 30; }
 .nb-hud.mode-build .nb-coach, .nb-hud.mode-buy .nb-coach, .nb-hud.mode-build .nb-tools, .nb-hud.mode-buy .nb-tools { display: none; }
-.nb-pie-item { white-space: normal; text-align: left; line-height: 1.15; }
+.nb-pie-item { white-space: normal; text-align: left; line-height: 1.15; width: max-content; } /* max-content: an item near the screen edge keeps its width instead of shrinking to the space left of it */
 .nb-pie-item .pl { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .nb-pie-item .pi { flex: none; }
 @media (max-width: 699px) { .nb-pie-item { font-size: 13px; padding-right: 12px; } }
