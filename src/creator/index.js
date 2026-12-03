@@ -13,7 +13,7 @@ import {
   makeRng, newMember, draftOf, addMember, removeMember, updateMember, setRelation, relationOf, problems, toHousehold, toggleTrait,
   randomTraits, randomFirst, randomLast, childOf, createHistory, labelOf, frameFor,
 } from './model.js';
-import { randomLook, OUTFITS, OUTFIT_KINDS, OUTFIT_LABELS, HAIR, SHOES, PATTERNS, normalizeLook } from '../render/people/spec.js';
+import { randomLook, presetsFor, presetOf, presetOutfit, OUTFITS, OUTFIT_KINDS, OUTFIT_LABELS, HAIR, SHOES, PATTERNS, normalizeLook } from '../render/people/spec.js';
 import { PEOPLE_CONFIG } from '../render/people/config.js';
 import { createStage, STAGE } from './stage.js';
 
@@ -200,6 +200,7 @@ export function openCreator(host, opts = {}) {
       const set = (k) => (c, lv) => setLook((l) => { l.outfits[occasion][k] = c; }, lv);
       return [
         el('div', { class: 'cn-row' }, [seg(OUTFIT_KINDS.map((k) => ({ id: k, label: OUTFIT_LABELS[k] })), occasion, (k) => { occasion = k; render(); }, 'Occasion')]),
+        el('div', { class: 'cn-row cn-col' }, [el('span', { class: 'cn-lab', text: 'Looks' }), chips(presetsFor(occasion), presetOf(fit), (id) => setLook((l) => { l.outfits[occasion] = presetOutfit(id); }), 'Looks')]),
         el('div', { class: 'cn-row cn-col' }, [el('span', { class: 'cn-lab', text: 'Outfit' }), chips(styles, fit.style, (s) => setLook((l) => { l.outfits[occasion].style = s; }), 'Outfit')]),
         el('div', { class: 'cn-row cn-col' }, [el('span', { class: 'cn-lab', text: whole ? 'Colour' : 'Top' }), swatches(PC.palettes.cloth, fit.top, set('top'), whole ? 'Outfit colour' : 'Top colour')]),
         whole ? null : el('div', { class: 'cn-row cn-col' }, [el('span', { class: 'cn-lab', text: 'Bottom' }), swatches(PC.palettes.bottoms, fit.bottom, set('bottom'), 'Bottom colour')]),

@@ -167,3 +167,12 @@ export function syncLotObjects(world, sim, lotId, list) {
   if (out.added.length + out.removed.length + out.moved.length) sim.touchLot?.(world, lotId);
   return out;
 }
+
+/** Wall bounding box of a lot's ground level (lot metres), or null for an empty lot. */
+export function houseBox(lot) {
+  const walls = lot.levels?.[0]?.walls || [];
+  if (!walls.length) return null;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const w of walls) { minX = Math.min(minX, w.x0, w.x1); maxX = Math.max(maxX, w.x0, w.x1); minZ = Math.min(minZ, w.z0, w.z1); maxZ = Math.max(maxZ, w.z0, w.z1); }
+  return { minX, maxX, minZ, maxZ, w: maxX - minX, d: maxZ - minZ };
+}

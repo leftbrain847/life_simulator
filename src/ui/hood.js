@@ -5,8 +5,7 @@ import { icon } from './icons.js';
 import { portraitSvg } from './portrait.js';
 import { money, AGE_LABEL, careerInfo } from './format.js';
 import { LIVE } from '../app/config.js';
-import { occupants, lotsForSale, membersOf } from '../app/game.js';
-import { houseBox } from '../render/scene.js';
+import { occupants, lotsForSale, membersOf, houseBox } from '../app/game.js';
 
 /** Ridge and hip lines over a top-down roof rectangle (gable: one ridge along the long side; hip: ridge and corners). */
 function roofLines(style, x, z, w, d) {

@@ -1,8 +1,6 @@
-// Copied from world_builder web/body_map.js at commit a5d559c (read-only reference).
-// LOCAL CHANGES (upstreamable):
-// 1. no import of the world_builder sim (engine/mold.js); createTalks takes the bond
-// lookup as its second argument (peekBond(world, a, b) -> { met } | null), so this module stands alone.
-// 2. blend(): a layer at its target weight holds it (it flickered one step down and up on alternate frames).
+// Copied from world_builder web/body_map.js at commit 619facc (the blend() fix for held layers is upstream there).
+// LOCAL CHANGE: no import of the world_builder sim (engine/mold.js); createTalks takes the bond lookup as its second
+// argument (peekBond(world, a, b) -> { met } | null), so this module stands alone.
 // What a body does comes from what the sim says the being is doing. Pure (no three.js, no DOM): it runs in node tests.
 // - bodyFor(ctx): a being's activity (interior_plan.activityOf), the verb of the spot it holds, the room kind, a talk or
 //   an event it is in -> a behaviour: a mocap clip underneath and procedural layers over it (web/body_pose.js).
@@ -147,9 +145,7 @@ export function blend(w, active, dt, C = BODY) {
   const k = C.blend > 0 ? dt / C.blend : 1;
   for (const l of active) if (!w.has(l)) w.set(l, 0);
   for (const [l, v] of w) {
-    // LOCAL CHANGE (2): a layer already at its target stays there (upstream stepped a full layer down by k and back up
-    // on alternate frames, so every held pose flickered by one step)
-    const want = active.includes(l) ? 1 : 0, n = want > v ? Math.min(1, v + k) : want < v ? Math.max(0, v - k) : v;
+    const want = active.includes(l) ? 1 : 0, n = want > v ? Math.min(1, v + k) : want < v ? Math.max(0, v - k) : v; // at its target: stays (a held layer at 1 used to drop by k every other frame)
     if (n === 0 && !want) w.delete(l); else w.set(l, n);
   }
   return w;

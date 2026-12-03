@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { clonePerson, loadPerson, loadLibrary, makeShaper, shapedClips, prepPerson, setWardrobe } from '../../../vendor/world_builder/character/build.js';
 import { createPoser, bakeClips, keyedClip } from '../../../vendor/3d_engine/motion_author.js';
 import { PERSONS, OUTFITS, HAIR, SHOES } from './spec.js';
+import { setClothDetail } from './cloth.js';
 import { MOTIONS, MOTION_CONFIG, clipFor, resolveChannels } from './motions.js';
 
 export const FIGURE = { bakeFps: 20, fade: MOTION_CONFIG.fade, walkRef: 1.2, runRef: 3.3 };
@@ -58,6 +59,7 @@ export async function buildFigure(base, spec0) {
     mixer.stopAllAction(); for (const c of clips.values()) mixer.uncacheClip(c); clips = new Map(); current = null; currentAnim = null; poser = null;
     bones.forEach((b, i) => b.quaternion.copy(restQ[i])); hipsBone.position.copy(restHips);
     rep = shaper.apply(s);
+    setClothDetail(model, s.detail); // a modern weave on borrowed garments (cloth.js)
     scaler.scale.setScalar(s.scale || 1);
     const off = new THREE.Vector3().copy(rep.hips || new THREE.Vector3()); off.y -= rep.lift || 0;
     const hipsAt = restHips.clone().add(off);
