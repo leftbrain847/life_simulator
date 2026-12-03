@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createPeople, PEOPLE } from '../src/render/people.js';
-import { randomLook } from '../src/render/people/spec.js';
+import { randomLook, PRESET_LOOKS, presetOutfit } from '../src/render/people/spec.js';
 import { ANIM_WORDS, BEHAVIOURS } from '../src/render/people/behaviours.js';
 const FU = BEHAVIOURS.furniture;
 const q = new URLSearchParams(location.search);
@@ -27,6 +27,8 @@ const box = (w, h, d, x, y, z, c) => { const m = new THREE.Mesh(new THREE.BoxGeo
 let seed = +(q.get('seed') || 11); const rng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 const ages = (q.get('ages') || 'adult,adult,teen,child,elder,adult').split(',');
 const anims = (q.get('anims') || ANIM_WORDS.filter((a) => a !== 'walk' && a !== 'run').join(',')).split(',');
+const styles = q.get('styles') ? q.get('styles').split(',') : null; // ?styles=tee,knit,...: each figure wears one (everyday)
+const looks = q.get('looks') ? q.get('looks').split(',') : null; // ?looks=casual,...: each figure wears a creator preset look
 const first = ['Maya', 'Theo', 'Ines', 'Kofi', 'Ruth', 'Sam', 'Lena', 'Omar', 'Ada', 'Jun', 'Priya', 'Leo', 'Nia', 'Hugo', 'Zoe'];
 const world = { neighbors: {}, households: { h1: { id: 'h1', color: '#4fb3bf' }, h2: { id: 'h2', color: '#f2a541' } } };
 const cols = +(q.get('cols') || (innerWidth < innerHeight ? 4 : 7)), sp = 1.7, rows = Math.ceil(anims.length / cols);
@@ -34,7 +36,10 @@ box(cols * sp + 1, 0.01, rows * sp + 1, 0, 0.005, 0, 0xd9c3a0);
 anims.forEach((a, i) => {
   const x = (i % cols - (cols - 1) / 2) * sp, z = (Math.floor(i / cols) - (rows - 1) / 2) * sp;
   const id = `g${i}`, age = ages[i % ages.length], frame = i % 2 ? 'm' : 'f';
-  world.neighbors[id] = { id, first: first[i % first.length], last: a, age, look: randomLook(rng, { frame, wildness: 0.2 }), household: i % 3 ? 'h1' : 'h2',
+  const look = randomLook(rng, { frame, wildness: 0.2 });
+  if (styles) look.outfits.everyday = { ...look.outfits.everyday, style: styles[i % styles.length], pattern: 'plain' };
+  if (looks && PRESET_LOOKS[looks[i % looks.length]]) look.outfits.everyday = presetOutfit(looks[i % looks.length]);
+  world.neighbors[id] = { id, first: first[i % first.length], last: styles ? styles[i % styles.length] : looks ? looks[i % looks.length] : a, age, look, household: i % 3 ? 'h1' : 'h2',
     pos: { x, z, level: 0 }, facing: 0, action: { anim: a, interaction: null }, needs: { hunger: 60 + (i * 7) % 40 }, mood: ((i * 37) % 200) - 100 };
   // furniture where behaviours.js expects it by default: seats under the hips, fronts ahead, beds centred, feet the way they face
   const W = BEHAVIOURS.words[a] || {}, wood = 0x7b5a44;

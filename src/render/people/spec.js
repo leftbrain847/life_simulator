@@ -60,16 +60,18 @@ export const SHOES = {
  * kinds: the occasions it is offered for (any style can be worn for any occasion; these come first).
  */
 export const OUTFITS = {
-  tee: { label: 'Tee & trousers', suit: 'jake', shirt: 'jake', parts: ['top', 'bottom'], kinds: ['everyday', 'sleep', 'athletic'] },
-  knit: { label: 'Knit sweater', suit: 'otis', shirt: 'otis', parts: ['top', 'bottom'], kinds: ['everyday'] },
-  jacket_jeans: { label: 'Jacket & jeans', suit: 'amos', parts: ['whole'], kinds: ['everyday'] },
-  shirt_jeans: { label: 'Shirt & jeans', suit: 'silas', parts: ['whole'], kinds: ['everyday'] },
-  overalls: { label: 'Overalls', suit: 'walter', parts: ['whole'], kinds: ['everyday'] },
-  sundress: { label: 'Tiered sundress', suit: 'lin', parts: ['whole'], kinds: ['everyday', 'formal'] },
-  shift_dress: { label: 'Shift dress', suit: 'hattie', parts: ['whole'], kinds: ['everyday', 'formal'] },
-  blouse_skirt: { label: 'Blouse & skirt', suit: 'clara', parts: ['whole'], kinds: ['everyday', 'formal'] },
-  suit: { label: 'Suit & tie', suit: 'henry', parts: ['whole'], kinds: ['formal'] },
-  tailored: { label: 'Tailored suit', suit: 'mae', parts: ['whole'], kinds: ['formal'] },
+  // shape: garment controls the style always gets (hem and sleeve lengths 1 = as packed); detail: how much of the
+  // donor garment's own weave shows through the tint (cloth.js; 1 = as packed, low = plain modern cotton)
+  tee: { label: 'Tee & jeans', suit: 'jake', shirt: 'jake', parts: ['top', 'bottom'], kinds: ['everyday', 'sleep', 'athletic'], shape: { shirt_sleeve: 0.62 }, detail: { shirt: 0.2, suit: 0.55 } },
+  knit: { label: 'Sweatshirt & jeans', suit: 'otis', shirt: 'otis', parts: ['top', 'bottom'], kinds: ['everyday', 'athletic'], shape: { shirt_fit: 0.25 }, detail: { shirt: 0.15, suit: 0.55 } },
+  jacket_jeans: { label: 'Jacket & jeans', suit: 'amos', parts: ['whole'], kinds: ['everyday'], detail: { suit: 0.35 } },
+  shirt_jeans: { label: 'Shirt & chinos', suit: 'silas', parts: ['whole'], kinds: ['everyday', 'formal'], shape: { suit_sleeve: 0.85 }, detail: { suit: 0.2 } },
+  overalls: { label: 'Dungarees', suit: 'walter', parts: ['whole'], kinds: ['everyday'], detail: { suit: 0.45 } },
+  sundress: { label: 'Midi dress', suit: 'lin', parts: ['whole'], kinds: ['everyday', 'formal'], shape: { suit_hem: 0.86 }, detail: { suit: 0.2 } },
+  shift_dress: { label: 'Shift dress', suit: 'hattie', parts: ['whole'], kinds: ['everyday', 'formal'], shape: { suit_hem: 0.82 }, detail: { suit: 0.2 } },
+  blouse_skirt: { label: 'Top & skirt', suit: 'clara', parts: ['whole'], kinds: ['everyday', 'formal'], shape: { suit_hem: 0.85 }, detail: { suit: 0.2 } },
+  suit: { label: 'Suit', suit: 'henry', parts: ['whole'], kinds: ['formal'], detail: { suit: 0.25 } },
+  tailored: { label: 'Trouser suit', suit: 'mae', parts: ['whole'], kinds: ['formal'], detail: { suit: 0.25 } },
 };
 export const PATTERNS = ['plain', 'stripes', 'pinstripe', 'checks', 'plaid', 'dots'];
 
@@ -193,8 +195,9 @@ export function toSpec(look0, o = {}) {
   }
   colors.shoes_color = fit.shoesColor;
   if (o.sleeves != null) values[st.parts.includes('top') ? 'shirt_sleeve' : 'suit_sleeve'] = o.sleeves;
+  if (st.shape) Object.assign(values, st.shape);
   if (C.outfitShape[kind]) Object.assign(values, C.outfitShape[kind]);
-  return { kind: 'character', version: 2, base, values, colors, choices, scale: S.scale };
+  return { kind: 'character', version: 2, base, values, colors, choices, scale: S.scale, ...(st.detail ? { detail: { ...st.detail } } : {}) };
 }
 
 /** Every packed person a look needs at a stage in an outfit (to preload). */
@@ -247,7 +250,7 @@ export function randomLook(rng, o = {}) {
       const styles = Object.keys(OUTFITS).filter((s) => OUTFITS[s].kinds.includes(k) && C.styleFrames[s].includes(frame));
       const cl = C.palettes.cloth, style = pick(rng, styles.length ? styles : ['tee']);
       out.outfits[k] = { ...defaultOutfit(k, frame), style, top: pick(rng, cl), bottom: pick(rng, C.palettes.bottoms), accent: pick(rng, cl),
-        pattern: rng() < C.random.pattern ? pick(rng, PATTERNS.slice(1)) : 'plain', shoes: k === 'sleep' ? 'bare' : pick(rng, C.shoesByKind[k]), shoesColor: pick(rng, C.palettes.shoes) };
+        pattern: rng() < C.random.pattern ? pick(rng, C.random.patterns) : 'plain', shoes: k === 'sleep' ? 'bare' : pick(rng, C.shoesByKind[k]), shoesColor: pick(rng, C.palettes.shoes) };
     }
   }
   return normalizeLook(out);
@@ -276,3 +279,29 @@ export function inheritLook(a0, b0, rng, o = {}) {
   if (rng() < C.genes.freckles && (a.values.freckles || b.values.freckles)) out.values.freckles = Math.max(a.values.freckles || 0, b.values.freckles || 0);
   return normalizeLook(out);
 }
+/**
+ * Ready-made outfits the creator offers in one tap (an outfit: style, colours, pattern, shoes). kinds: the occasions
+ * a look suits (the creator shows those for the occasion being dressed).
+ */
+export const PRESET_LOOKS = {
+  casual: { label: 'Casual', kinds: ['everyday', 'athletic'], style: 'tee', top: '#f4f2ee', bottom: '#3b5b85', accent: '#f4f2ee', pattern: 'plain', shoes: 'sneakers', shoesColor: '#f4f4f2' },
+  cozy: { label: 'Cozy', kinds: ['everyday'], style: 'knit', top: '#a9adb3', bottom: '#3b5b85', accent: '#f4f2ee', pattern: 'plain', shoes: 'sneakers', shoesColor: '#2b2b2f' },
+  weekend: { label: 'Weekend', kinds: ['everyday'], style: 'jacket_jeans', top: '#4d6a8f', bottom: '#4d6a8f', accent: '#f4f2ee', pattern: 'plain', shoes: 'sneakers', shoesColor: '#f4f4f2' },
+  bright: { label: 'Bright', kinds: ['everyday', 'athletic'], style: 'tee', top: '#ef6f5e', bottom: '#1f2633', accent: '#ffffff', pattern: 'plain', shoes: 'sneakers', shoesColor: '#f4f4f2' },
+  summer: { label: 'Summer dress', kinds: ['everyday', 'formal'], style: 'sundress', top: '#9db59a', bottom: '#9db59a', accent: '#f4f2ee', pattern: 'plain', shoes: 'sneakers', shoesColor: '#f4f4f2' },
+  smart: { label: 'Smart casual', kinds: ['everyday', 'formal'], style: 'shirt_jeans', top: '#c9d6e3', bottom: '#c9d6e3', accent: '#f4f2ee', pattern: 'plain', shoes: 'loafers', shoesColor: '#6b4a32' },
+  office: { label: 'Office', kinds: ['formal'], style: 'tailored', top: '#2b2f3a', bottom: '#2b2f3a', accent: '#c9c3b0', pattern: 'plain', shoes: 'dress_shoes', shoesColor: '#1d1d22' },
+  evening: { label: 'Evening', kinds: ['formal'], style: 'shift_dress', top: '#1e1e22', bottom: '#1e1e22', accent: '#c9c3b0', pattern: 'plain', shoes: 'dress_shoes', shoesColor: '#1d1d22' },
+  sharp: { label: 'Sharp suit', kinds: ['formal'], style: 'suit', top: '#283048', bottom: '#283048', accent: '#c9c3b0', pattern: 'plain', shoes: 'oxfords', shoesColor: '#1d1d22' },
+  sporty: { label: 'Sporty', kinds: ['athletic'], style: 'knit', top: '#2f80c9', bottom: '#23262e', accent: '#ffffff', pattern: 'plain', shoes: 'sneakers', shoesColor: '#f4f4f2' },
+  lounge: { label: 'Loungewear', kinds: ['sleep'], style: 'tee', top: '#c9d6e3', bottom: '#5d6f86', accent: '#f4f2ee', pattern: 'plain', shoes: 'slippers', shoesColor: '#e9dccb' },
+};
+/** The preset looks for an occasion: [{ id, label }]. */
+export function presetsFor(kind) { return Object.entries(PRESET_LOOKS).filter(([, p]) => p.kinds.includes(kind) && OUTFITS[p.style] && SHOES[p.shoes]).map(([id, p]) => ({ id, label: p.label })); }
+/** The preset an outfit is exactly (style, colours in use, pattern, shoes), or null. */
+export function presetOf(fit) {
+  const same = (p) => ['style', 'pattern', 'shoes', 'shoesColor', 'top'].every((k) => p[k] === fit[k]) && (!OUTFITS[p.style]?.parts.includes('bottom') || p.bottom === fit.bottom);
+  return Object.keys(PRESET_LOOKS).find((id) => same(PRESET_LOOKS[id])) || null;
+}
+/** A preset look's outfit (a fresh copy, without its label and kinds). */
+export function presetOutfit(id) { const { label, kinds, ...o } = PRESET_LOOKS[id] || PRESET_LOOKS.casual; return { ...o }; }

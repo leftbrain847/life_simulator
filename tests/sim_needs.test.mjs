@@ -169,3 +169,23 @@ test('babies: cared for by adults on free will', async () => {
   assert.ok(pip.needs.hunger > 40, `baby fed (${pip.needs.hunger})`);
   assert.ok(isKind(itemOf(world, world.objects[pip.crib]), 'crib'));
 });
+
+test('nights: between 1 and 5 am people sleep; only a toilet trip, a quick bite or a broken toilet gets them up', async () => {
+  for (const seed of [1, 2, 3]) {
+    const { world, who } = await fixtureWorld({ seed });
+    const fam = ['Maya', 'Leo', 'Iris'].map(who);
+    const OK = new Set(['sleep', 'use_toilet', 'wash_hands', 'grab_snack', 'have_quick_meal', 'grab_plate', 'eat', 'pass_out', 'repair', 'call_repair', 'clean']);
+    const odd = {};
+    for (let m = 0; m < 4 * 1440; m++) {
+      step(world, 1);
+      const h = Math.floor(world.t / 60) % 24;
+      if (h < 1 || h >= 5) continue;
+      for (const nb of fam) {
+        const a = nb.action?.base;
+        if (nb.away || !a || OK.has(a)) continue;
+        odd[`${nb.first} ${a}`] = (odd[`${nb.first} ${a}`] || 0) + 1;
+      }
+    }
+    assert.deepEqual(odd, {}, `seed ${seed}: awake at night doing ${JSON.stringify(odd)}`);
+  }
+});

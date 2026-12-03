@@ -45,6 +45,7 @@ export const LIVE = {
     bounds: 14, // m the focus may stray outside the active lot
     tapSlop: 10, // px of movement that still counts as a tap
     longPress: 520, // ms
+    wallsUp: { pitch: 0.62 }, // walls up: the camera keeps above this tilt (rad) to look over them
   },
   loading: { figureSeconds: 15 }, // the moving-in card waits at most this long for the household's figures
   render: {
