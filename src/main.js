@@ -22,7 +22,7 @@ import { openOptions, DEFAULT_SETTINGS } from './ui/options.js';
 import { el, esc } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { portraitSvg } from './ui/portrait.js';
-import { eventsFor, pretty } from './ui/format.js';
+import { eventsFor, pretty, toastPlan } from './ui/format.js';
 import { PHONE } from '../vendor/3d_engine/budget.js';
 import { installKits } from './render/furniture.js';
 
@@ -278,9 +278,20 @@ function news() {
   const w = G.world, hh = w.households[G.app.active.household];
   const fresh = w.events.filter((e) => !G.seen.has(e)); if (!fresh.length) return;
   for (const e of fresh) G.seen.add(e);
-  for (const e of eventsFor(fresh, hh.members, hh.id).slice(-3)) {
-    G.hud.toast({ text: e.text || pretty(e.kind), kind: e.kind, who: Array.isArray(e.who) ? e.who[0] : e.who });
-    if (e.kind === 'money' || e.kind === 'want') sound.click('money'); else if (e.kind === 'need' || e.kind === 'bills') sound.click('alert');
+  const plan = toastPlan(eventsFor(fresh, hh.members, hh.id), { quiet: LIVE.ui.quietEvents });
+  const loud = plan.filter((p) => !p.quiet);
+  for (const p of plan.filter((x) => x.quiet)) G.hud.toast(p);
+  for (const p of loud.slice(-LIVE.ui.maxToastsPerBatch)) {
+    // wants close together add up in the toast already showing instead of stacking new ones
+    const now = performance.now(), wt = G.wantToast;
+    if (p.kind === 'want' && wt && now - wt.at < LIVE.ui.wantMergeSeconds * 1000) {
+      wt.n += p.n; wt.points += p.points; wt.at = now;
+      if (wt.handle?.update(`${wt.n} wants done! +${wt.points} points`)) { sound.click('money'); continue; }
+    }
+    const handle = G.hud.toast(p);
+    if (p.kind === 'want') G.wantToast = { handle, n: p.n, points: p.points, at: now };
+    if (p.kind === 'want' || p.kind === 'pay' || p.kind === 'promotion') sound.click('money');
+    else if (['bills', 'fire', 'broken', 'starving', 'passed_out', 'accident', 'repo', 'cant'].includes(p.kind)) sound.click('alert');
   }
 }
 

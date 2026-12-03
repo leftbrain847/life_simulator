@@ -224,16 +224,21 @@ export function createHud(host, ctx) {
 
   // ---------------------------------------------------------------- toasts and log
   const log = [];
-  function toast({ text, kind = 'info', who = null }) {
+  /** A toast (quiet: the log only). Returns { update(text) } for a toast that is still showing, else null. */
+  function toast({ text, kind = 'info', who = null, quiet = false }) {
     const w = ctx.world(); const n = who && w?.neighbors[who];
     log.unshift({ t: w?.t ?? 0, text, kind }); if (log.length > LIVE.ui.logMax) log.pop();
     if (logEl) drawLog();
+    if (quiet) return null;
     const ic = { money: 'money', career: 'briefcase', need: 'bolt', bills: 'money', want: 'star', skill: 'spark', social: 'chat', romance: 'heart', save: 'save' }[kind] || 'bell';
     const t = el('div', `nb-toast nb-card k-${kind}`, `${n ? portraitSvg(n, 32) : `<span class="ticon">${icon(ic)}</span>`}<span>${esc(text)}</span>`);
     toasts.prepend(t);
     while (toasts.children.length > 3) toasts.lastChild.remove();
     t.addEventListener('click', () => t.remove());
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, LIVE.ui.toastSeconds * 1000);
+    let timer = 0;
+    const later = () => { clearTimeout(timer); timer = setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, LIVE.ui.toastSeconds * 1000); };
+    later();
+    return { update(next) { if (!t.isConnected) return false; setHtml(t.querySelector('span:last-child'), esc(next)); log[0] && (log[0].text = next); later(); return true; } };
   }
   function drawLog() {
     logEl.innerHTML = `<div class="nb-row"><h3 class="nb-grow">Notifications</h3><button class="nb-iconbtn" data-a="log" style="box-shadow:none;width:36px;height:36px">${icon('close')}</button></div>

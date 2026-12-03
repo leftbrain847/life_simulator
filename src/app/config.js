@@ -101,6 +101,10 @@ export const LIVE = {
   },
   ui: {
     toastSeconds: 4.5,
+    // events that only go to the notifications log (they happen often and need nothing from the player)
+    quietEvents: ['visitor_leaves', 'meal', 'repaired', 'bills_paid', 'pay'],
+    maxToastsPerBatch: 3,
+    wantMergeSeconds: 4, // wants done within this many real seconds add up in one toast
     logMax: 80,
     pieRadius: { phone: 112, desktop: 124 },
     piePage: 6, // choices per page before the More item

@@ -1,7 +1,7 @@
 // HUD helpers (no DOM): clock text, money, need colours, relationships, pie layout, camera rig and gestures.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clockOf, money, needColor, pretty, moodWord, relWord, relationsOf, skillOf, eventsFor, actionLabel } from '../src/ui/format.js';
+import { clockOf, money, needColor, pretty, moodWord, relWord, relationsOf, skillOf, eventsFor, actionLabel, toastPlan } from '../src/ui/format.js';
 import { pieLayout, pieChoices } from '../src/ui/pie.js';
 import { actionIcon, icon, hasIcon } from '../src/ui/icons.js';
 import { createDollhouseRig, createGestures, keyStep } from '../src/render/camera.js';
@@ -133,4 +133,17 @@ test('pie choices: a shared reason becomes one note; possible choices first; a c
   // all busy: just the note
   const t = pieChoices([busy('a'), busy('b')]);
   assert.deepEqual([t.note, t.items.length], ['Busy talking', 0]);
+});
+
+test('toasts: quiet kinds go to the log only, wants in one batch add up, repeats show once', () => {
+  const p = toastPlan([
+    { kind: 'want', who: 'a', text: '"Shower" done! +50 points', points: 50 },
+    { kind: 'meal', who: 'a', text: 'Tess made Stew.' },
+    { kind: 'want', who: 'b', text: '"Chat" done! +75 points', points: 75 },
+    { kind: 'broken', who: null, text: 'The toilet broke.' },
+    { kind: 'broken', who: null, text: 'The toilet broke.' },
+  ], { quiet: ['meal'] });
+  assert.deepEqual(p.map((x) => [x.kind, x.quiet]), [['want', false], ['meal', true], ['broken', false]]);
+  assert.equal(p[0].text, '2 wants done! +125 points');
+  assert.equal(p[0].who, null);
 });
