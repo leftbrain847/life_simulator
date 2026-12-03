@@ -77,6 +77,8 @@ export function inlinePage(html, files, manifest) {
     const data = manifest ? `<script type="application/json" id="nb-assets">${JSON.stringify(manifest)}</script>\n` : '';
     return `${data}<script type="module">\n${scriptSafe(take(src))}\n</script>`;
   });
+  // the install links and the boot card's icon point at public/ files a one-file page does not carry
+  out = out.replace(/\s*<link\b[^>]*rel="(manifest|icon|apple-touch-icon)"[^>]*>/g, '').replace(/<img src="\.\/icons\/[^"]*" alt="">/g, '');
   const left = Object.keys(files);
   if (left.length) throw new Error(`snapshot: build files the page does not inline: ${left.join(', ')}`);
   return out;

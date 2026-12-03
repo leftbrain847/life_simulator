@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6e8"/><stop offset="1" stop-color="#f3dcc0"/></linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a6b"/><stop offset="1" stop-color="#ff6a4d"/></linearGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf2"/><stop offset="1" stop-color="#f3e6d3"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <ellipse cx="256" cy="372" rx="150" ry="18" fill="#2a2f45" opacity=".12"/>
+  <g transform="translate(116 118) scale(2.35)">
+    <path d="M8 52 52 14l44 38" fill="none" stroke="url(#roof)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="20" y="50" width="64" height="58" rx="10" fill="url(#wall)" stroke="#2a2f45" stroke-width="5"/>
+    <path d="M52 92c-9-6-15-11-15-17a7 7 0 0 1 15-3 7 7 0 0 1 15 3c0 6-6 11-15 17z" fill="#ef6f91"/>
+    <circle cx="98" cy="96" r="14" fill="#2fbf9b"/><circle cx="106" cy="86" r="10" fill="#48d1ad"/><rect x="96" y="104" width="4" height="10" rx="2" fill="#7a5a3f"/>
+  </g>
+</svg>
