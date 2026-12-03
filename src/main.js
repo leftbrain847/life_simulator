@@ -13,7 +13,6 @@ import { createSaves, memoryStorage, loadSettings, saveSettings } from './app/sa
 import { newGame, planOf, moveInNew, onLot, objectsOn, spend, refund, saveMeta, addObjectTo, syncLotObjects } from './app/game.js';
 import { createSound } from './app/sound.js';
 import { lotPathfinder } from './app/nav.js';
-import { createView } from './render/index.js';
 import { keyStep } from './render/camera.js';
 import { showTitle, pickSlot } from './ui/title.js';
 import { showHood } from './ui/hood.js';
@@ -25,13 +24,22 @@ import { icon } from './ui/icons.js';
 import { portraitSvg } from './ui/portrait.js';
 import { eventsFor, pretty, toastPlan } from './ui/format.js';
 import { PHONE } from '../vendor/3d_engine/budget.js';
-import { installKits } from './render/furniture.js';
+import { showLoading, progressOf } from './ui/loading.js';
 
-installKits(); // the engine's modern furniture kit, once at start
 
 const BUILD = import.meta.env.VITE_BUILD;
 const app = document.getElementById('app');
 app.textContent = '';
+document.getElementById('nb-boot')?.remove(); // index.html's loading card: the title takes over from here
+// the 3D side (three.js, renderer, furniture, people, buy, build) downloads while the player is on the title screen
+const boot3d = { done: 0, total: 1, ui: null, text: '' };
+M.load3d((d, t) => { boot3d.done = d; boot3d.total = t; boot3d.ui?.set(progressOf([{ done: d, total: t }]) * 0.9); }).catch((err) => console.error('3D modules', err));
+/** Run then() once the 3D side is in, showing the loading card meanwhile. */
+function with3d(text, then) {
+  if (M.ready3d()) return then();
+  const ui = showLoading(overlay, text); boot3d.ui = ui; ui.set(progressOf([{ done: boot3d.done, total: boot3d.total }]) * 0.9);
+  M.load3d().then(() => { boot3d.ui = null; ui.close(); then(); }, (err) => { ui.set(0, 'Could not load the game. Check your connection and reload.'); console.error(err); });
+}
 const store = (() => { try { localStorage.setItem('nb.t', '1'); localStorage.removeItem('nb.t'); return localStorage; } catch { return memoryStorage(); } })();
 const saves = createSaves(store);
 let settings = loadSettings(store, DEFAULT_SETTINGS);
@@ -83,6 +91,7 @@ function toHood(choosing = null) {
 }
 
 function toCreator() {
+  if (!M.creator) { with3d('Opening the creator…', () => { const ui = showLoading(overlay, 'Opening the creator…'); ui.set(0.95); M.loadCreator().then(() => { ui.close(); toCreator(); }, (err) => { ui.close(); console.error('creator', err); flash('The creator could not load.'); }); }); return; }
   closeScreen();
   const host = el('div', 'nb-creator-host'); host.style.cssText = 'position:absolute;inset:0;z-index:40'; overlay.appendChild(host);
   let h = null;
@@ -104,6 +113,7 @@ function normaliseHousehold(init) {
 
 // ------------------------------------------------------------------ live mode
 function enterLive(hid, fresh = false) {
+  if (!M.ready3d()) { with3d('Loading the neighborhood…', () => enterLive(hid, fresh)); return; }
   closeScreen();
   const w = G.world, hh = w.households[hid]; if (!hh) return toHood();
   G.app.active = { household: hid, lot: hh.lot };
@@ -111,7 +121,7 @@ function enterLive(hid, fresh = false) {
   applyAutonomy();
   stage.classList.remove('nb-hidden');
   if (!G.view) {
-    G.view = createView(stage, { device, modules: M, quality: settings.quality });
+    G.view = M.render.createView(stage, { device, modules: M, quality: settings.quality });
     G.view.onTap = onWorldTap;
     G.view.onLongPress = onWorldTap;
   }
@@ -132,6 +142,23 @@ function enterLive(hid, fresh = false) {
   coach();
   if (fresh) { G.hud.toast({ text: `Welcome home, ${hh.name} household!`, kind: 'want' }); saveTo('auto', true); }
   startLive();
+  waitForFigures(hh);
+}
+
+/** Moving in: a loading card until the household's Neighbors are drawn as real figures (at most LIVE.loading.figureSeconds). */
+function waitForFigures(hh) {
+  const ids = () => hh.members.filter((id) => !G.world.neighbors[id]?.away);
+  const ready = () => ids().filter((id) => G.view?.figureReady?.(id)).length;
+  if (!G.view?.figureReady || ready() >= ids().length) return;
+  const ui = showLoading(overlay, 'Moving in…'), until = performance.now() + LIVE.loading.figureSeconds * 1000, speed = G.world.speed;
+  G.world.speed = 0; // time waits for the family
+  const tick = () => {
+    const n = ready(), all = ids().length;
+    ui.set(progressOf([{ done: 1, total: 1, weight: 1 }, { done: n, total: all, weight: 2 }]), `Moving in… ${n} of ${all} ready`);
+    if (n >= all || performance.now() > until || !G.running) { ui.close(); if (G.world && !G.world.speed) G.world.speed = speed || 1; G.hud?.refresh(); return; }
+    setTimeout(tick, 150);
+  };
+  tick();
 }
 
 /** Free will on or off for the household (the options toggle; babies never have it). */

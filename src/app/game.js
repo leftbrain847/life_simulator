@@ -6,14 +6,28 @@ import { streetPlan } from './hood.js';
 
 /** The households the street starts with (originals; the creator makes the player's own). */
 export const PREMADE = [
-  { name: 'Okonkwo-Hale', funds: 14200, members: [
+  { name: 'Okonkwo-Hale', home: 'lot2', funds: 14200, members: [
     { first: 'Tess', last: 'Okonkwo-Hale', age: 'adult', gender: 'f', traits: ['ambitious', 'neat', 'foodie'], aspiration: 'fortune', partner: 1, partnerKind: 'married', career: { id: 'business', level: 2 } },
     { first: 'Marcus', last: 'Okonkwo-Hale', age: 'adult', gender: 'm', traits: ['goofball', 'active', 'cheerful'], aspiration: 'family', career: { id: 'culinary', level: 1 } },
     { first: 'Juniper', last: 'Okonkwo-Hale', age: 'child', gender: 'f', traits: ['creative', 'bookworm'], aspiration: 'creativity' },
   ] },
-  { name: 'Varga', funds: 9800, members: [
+  { name: 'Varga', home: 'lot3', funds: 9800, members: [
     { first: 'Lenke', last: 'Varga', age: 'elder', gender: 'f', traits: ['bookworm', 'romantic'], aspiration: 'knowledge' },
     { first: 'Sol', last: 'Varga', age: 'teen', gender: 'x', traits: ['creative', 'loner'], aspiration: 'creativity' },
+  ] },
+  { name: 'Castellano', home: 'lot4', funds: 6400, members: [
+    { first: 'Rafa', last: 'Castellano', age: 'adult', gender: 'm', traits: ['genius', 'night_owl', 'music_lover'], aspiration: 'knowledge', partner: 1, partnerKind: 'married', career: { id: 'tech', level: 3 } },
+    { first: 'Priya', last: 'Castellano', age: 'adult', gender: 'f', traits: ['kind', 'early_bird', 'perfectionist'], aspiration: 'family', career: { id: 'medicine', level: 2 } },
+  ] },
+  { name: 'Whitlock', home: 'lot5', funds: 11800, members: [
+    { first: 'Graham', last: 'Whitlock', age: 'adult', gender: 'm', traits: ['snob', 'neat', 'ambitious'], aspiration: 'fortune', career: { id: 'law', level: 4 } },
+    { first: 'Ada', last: 'Whitlock', age: 'teen', gender: 'f', traits: ['outgoing', 'romantic', 'active'], aspiration: 'popularity' },
+    { first: 'Pip', last: 'Whitlock', age: 'child', gender: 'm', traits: ['goofball', 'clumsy'], aspiration: 'athletics' },
+  ] },
+  { name: 'Bellamy', home: 'lot6', funds: 21500, members: [
+    { first: 'Opal', last: 'Bellamy', age: 'elder', gender: 'f', traits: ['creative', 'gloomy', 'family_oriented'], aspiration: 'creativity', partner: 1, partnerKind: 'married' },
+    { first: 'Hugo', last: 'Bellamy', age: 'elder', gender: 'm', traits: ['early_bird', 'kind', 'foodie'], aspiration: 'family' },
+    { first: 'Teo', last: 'Bellamy', age: 'adult', gender: 'm', traits: ['active', 'hot_headed', 'outgoing'], aspiration: 'athletics', career: { id: 'athletics', level: 2 } },
   ] },
 ];
 
@@ -46,15 +60,18 @@ export function newGame({ sim, lotApi, catalog = null, pathfinder = null, seed =
   const empties = typeof lotApi.emptyLots === 'function' ? lotApi.emptyLots()
     : EMPTY_LOTS.map((e) => ({ ...lotApi.emptyLot({ id: e.id, w: e.w, d: e.d }), id: e.id, name: e.name, price: e.price }));
   const order = [];
-  // alternate homes and empty lots down the street
-  const n = Math.max(homes.length, empties.length);
-  for (let i = 0; i < n; i++) { if (homes[i]) order.push(homes[i]); if (empties[i]) order.push({ lot: empties[i], objects: [] }); }
+  // homes and empty lots mixed on both sides of the street (lots alternate sides: H E E H H E E H ... puts homes and
+  // empty lots on each side), the rest of either kind at the end
+  const hs = [...homes], es = empties.map((lot) => ({ lot, objects: [] }));
+  for (let i = 0; hs.length || es.length; i++) { const want = [0, 3].includes(i % 4) ? hs : es; order.push((want.length ? want : want === hs ? es : hs).shift()); }
   for (const { lot, objects } of order) { const clean = { ...lot }; delete clean.objects; addLot(world, clean, objects, sim); }
   const street = order.map((o) => o.lot.id);
-  // the premade households take the first homes; the rest stay for sale
-  // the premade households take the last (biggest) homes; the first, cheapest stays for sale for the player
-  const taken = homes.slice(Math.max(0, homes.length - PREMADE.length));
-  PREMADE.forEach((h, i) => { if (taken[i]) sim.addHousehold(world, { name: h.name, funds: h.funds, members: h.members.map((m) => ({ ...m })), lot: taken[i].lot.id }); });
+  // each premade household moves into its own home (PREMADE[i].home), else one of the last homes nobody took; the
+  // rest stay for sale for the player (the first, cheapest among them)
+  const free = homes.map((h) => h.lot.id), take = (id) => { const i = free.indexOf(id); return i >= 0 ? free.splice(i, 1)[0] : null; };
+  const lots = PREMADE.map((h) => take(h.home));
+  PREMADE.forEach((h, i) => { lots[i] ??= free.length > 1 ? free.pop() : null; });
+  PREMADE.forEach((h, i) => { if (lots[i]) sim.addHousehold(world, { name: h.name, funds: h.funds, members: h.members.map((m) => ({ ...m })), lot: lots[i] }); });
   world.active = null; // nobody is played until the player picks a household (the sim makes the first one active)
   world.speed = 1;
   if (!world.options) world.options = { autonomy: true, aging: true };
@@ -149,4 +166,13 @@ export function syncLotObjects(world, sim, lotId, list) {
   }
   if (out.added.length + out.removed.length + out.moved.length) sim.touchLot?.(world, lotId);
   return out;
+}
+
+/** Wall bounding box of a lot's ground level (lot metres), or null for an empty lot. */
+export function houseBox(lot) {
+  const walls = lot.levels?.[0]?.walls || [];
+  if (!walls.length) return null;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const w of walls) { minX = Math.min(minX, w.x0, w.x1); maxX = Math.max(maxX, w.x0, w.x1); minZ = Math.min(minZ, w.z0, w.z1); maxZ = Math.max(maxZ, w.z0, w.z1); }
+  return { minX, maxX, minZ, maxZ, w: maxX - minX, d: maxZ - minZ };
 }

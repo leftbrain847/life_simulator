@@ -30,7 +30,7 @@ export const STUB_CATALOG = [
   item('nightstand', 'surfaces', 110, [1, 1], 0.55, { spots: [], tags: ['surface'] }),
   item('dresser', 'surfaces', 380, [2, 1], 0.9, { tags: ['dresser', 'surface'] }),
   // beds: get in from either side
-  item('bed_single', 'beds', 450, [1, 2], 0.6, { spots: [S(1.3, 1.2, 1, 'side')], tags: ['bed'] }),
+  item('bed_single', 'beds', 450, [1, 2], 0.6, { spots: [S(1.3, 1.2, 1, 'side'), S(-0.3, 1.2, 3, 'side2')], tags: ['bed'] }),
   item('bed_double', 'beds', 900, [2, 2], 0.6, { spots: [S(-0.3, 1.2, 3, 'left'), S(2.3, 1.2, 1, 'right')], tags: ['bed'] }),
   item('crib', 'kids', 300, [1, 1], 1.0, { tags: ['crib'] }),
   // appliances
@@ -77,3 +77,14 @@ export const STUB_CATALOG = [
   item('exercise_machine', 'hobbies', 900, [1, 2], 1.6, { spots: [S(0.5, 1, 0, 'on')], tags: ['exercise_machine'] }),
   item('toy_box', 'kids', 120, [1, 1], 0.5, { tags: ['toy_box'] }),
 ];
+
+// Pricier or other pieces of the same shape (the starter homes' variants use them): a copy of the base entry.
+const SAME_SHAPE = {
+  bed_double_deluxe: 'bed_double', bed_bunk: 'bed_single', sofa_3_deluxe: 'sofa_3', chair_dining_designer: 'chair_dining',
+  chair_lounge_deluxe: 'chair_lounge', table_coffee_glass: 'table_coffee', lamp_floor_arc: 'lamp_floor', plant_tall: 'plant_floor',
+  computer_deluxe: 'computer_desktop', dollhouse: 'toy_box', kids_table: 'toy_box', aquarium: 'piano',
+};
+for (const [id, base] of Object.entries(SAME_SHAPE)) {
+  const b = STUB_CATALOG.find((i) => i.id === base);
+  if (b && !STUB_CATALOG.some((i) => i.id === id)) STUB_CATALOG.push({ ...b, id, name: id });
+}

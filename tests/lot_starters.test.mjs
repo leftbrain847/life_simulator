@@ -5,10 +5,11 @@ import * as L from '../src/lot/index.js';
 const homes = L.starterHomes();
 const front = (h) => ({ x: h.w / 2, z: h.d - 0.5, level: 0 }); // the street edge
 
-test('starters: three furnished homes plus empty lots of different sizes', () => {
-  assert.equal(homes.length, 3);
+test('starters: seven furnished homes plus empty lots of different sizes', () => {
+  assert.equal(homes.length, 7);
   const ids = new Set(homes.map((h) => h.id));
-  assert.equal(ids.size, 3);
+  assert.equal(ids.size, 7);
+  assert.equal(new Set(homes.map((h) => h.name)).size, 7);
   for (const h of homes) {
     assert.ok(h.objects.length > 30, `${h.name} is furnished`);
     assert.ok(h.w >= 28 && h.w <= 34 && h.d >= 18 && h.d <= 24, `${h.name} is 30x20-ish`);
@@ -89,8 +90,8 @@ test('starters: every room can be walked into from the front door', () => {
           return [[x + 0.25, z + 0.25], [x + 0.75, z + 0.75]];
         }).filter(([x, z]) => { const [i, j] = L.cellOf(g, x, z); return !g.blocked[j * g.nx + i]; });
         assert.ok(free.length, `${h.name} ${r.id} has floor space`);
-        const [x, z] = free[0];
-        assert.ok(nav.route(front(h), { x, z, level }).length, `${h.name} ${r.id} (${r.kind}) reachable`);
+        // (a cell boxed in between furniture corners may be shut off; the room is not)
+        assert.ok(free.some(([x, z]) => nav.route(front(h), { x, z, level }).length), `${h.name} ${r.id} (${r.kind}) reachable`);
       }
     }
   }
@@ -103,4 +104,40 @@ test('starters: roofs cover the homes', () => {
     const top = Math.max(...plan.map((p) => p.level));
     assert.equal(top, h.levels.length - 1);
   }
+});
+
+test('starters: every seat in a room with a TV faces the TV', () => {
+  const DIR = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // rot / spot face 0..3: +z, +x, -z, -x
+  let checked = 0;
+  for (const h of homes) {
+    for (let level = 0; level < h.levels.length; level++) {
+      const here = h.objects.filter((o) => (o.level || 0) === level);
+      for (const tv of here.filter((o) => (L.itemOf(o.item).tags || []).includes('tv'))) {
+        const [tw, td] = L.itemOf(tv.item).footprint, c = tv.rot % 2 ? { x: tv.x + td / 2, z: tv.z + tw / 2 } : { x: tv.x + tw / 2, z: tv.z + td / 2 };
+        const room = L.roomAt(h, level, c.x, c.z);
+        for (const o of here) {
+          const it = L.itemOf(o.item);
+          if (!/sofa|loveseat|chair_lounge/.test(o.item)) continue;
+          const seat = L.spotsWorld(it, o)[0];
+          if (L.roomAt(h, level, seat.x, seat.z)?.index !== room?.index) continue;
+          const [dx, dz] = DIR[seat.face], vx = c.x - seat.x, vz = c.z - seat.z;
+          assert.ok((dx * vx + dz * vz) / Math.hypot(vx, vz) > 0.5, `${h.name}: ${o.item} at ${o.x},${o.z} r${o.rot} looks away from ${tv.item} at ${tv.x},${tv.z}`);
+          checked++;
+        }
+      }
+    }
+  }
+  assert.ok(checked >= homes.length, `${checked} seats checked`);
+});
+
+test('starters: a flipped variant is the plan mirrored, not a copy', () => {
+  const byId = Object.fromEntries(homes.map((h) => [h.id, h]));
+  const a = byId.lot1, b = byId.lot4;
+  assert.equal(a.objects.length, b.objects.length);
+  const sofaA = a.objects.find((o) => /sofa/.test(o.item)), sofaB = b.objects.find((o) => /sofa|loveseat/.test(o.item));
+  assert.equal(sofaB.item, 'loveseat');
+  assert.equal(sofaB.x, a.w - sofaA.x - 2);
+  const bedA = a.objects.find((o) => o.item === 'bed_double'), bedB = b.objects.find((o) => o.item === 'bed_double_deluxe');
+  assert.ok(bedB && bedB.x === a.w - bedA.x - 2 && bedB.z === bedA.z);
+  assert.notDeepEqual(Object.values(a.levels[0].floors).sort(), Object.values(b.levels[0].floors).sort());
 });

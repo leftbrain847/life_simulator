@@ -3,10 +3,34 @@
 import { el, esc } from './dom.js';
 import { icon } from './icons.js';
 import { portraitSvg } from './portrait.js';
-import { money, AGE_LABEL } from './format.js';
+import { money, AGE_LABEL, careerInfo } from './format.js';
 import { LIVE } from '../app/config.js';
-import { occupants, lotsForSale, membersOf } from '../app/game.js';
-import { houseBox } from '../render/scene.js';
+import { occupants, lotsForSale, membersOf, houseBox } from '../app/game.js';
+
+/** Ridge and hip lines over a top-down roof rectangle (gable: one ridge along the long side; hip: ridge and corners). */
+function roofLines(style, x, z, w, d) {
+  const L = 'stroke="rgba(255,255,255,.38)" stroke-width="0.35" stroke-linecap="round" fill="none"';
+  const along = w >= d, r = Math.min(w, d) / 2;
+  const ridge = along ? `M${x + (style === 'hip' ? r : 0)} ${z + d / 2}H${x + w - (style === 'hip' ? r : 0)}` : `M${x + w / 2} ${z + (style === 'hip' ? r : 0)}V${z + d - (style === 'hip' ? r : 0)}`;
+  if (style === 'flat') return `<rect x="${x + 0.8}" y="${z + 0.8}" width="${w - 1.6}" height="${d - 1.6}" rx="0.4" ${L}/>`;
+  if (style !== 'hip') return `<path d="${ridge}" ${L}/><path d="M${x} ${z + d}h${w}" stroke="rgba(0,0,0,.18)" stroke-width="0.5"/>`;
+  const [a, b] = along ? [[x + r, z + d / 2], [x + w - r, z + d / 2]] : [[x + w / 2, z + r], [x + w / 2, z + d - r]];
+  const hips = along ? `M${x} ${z}L${a[0]} ${a[1]}L${x} ${z + d}M${x + w} ${z}L${b[0]} ${b[1]}L${x + w} ${z + d}` : `M${x} ${z}L${a[0]} ${a[1]}L${x + w} ${z}M${x} ${z + d}L${b[0]} ${b[1]}L${x + w} ${z + d}`;
+  return `<path d="${ridge}" ${L}/><path d="${hips}" ${L} stroke-width="0.25"/>`;
+}
+
+/** The ground-floor door nearest the street edge (z = d), in lot metres, or null. */
+function frontDoor(lot) {
+  const lv = lot.levels?.[0]; let best = null;
+  for (const o of lv?.openings || []) {
+    if (o.kind !== 'door') continue;
+    const w = lv.walls.find((x) => x.id === o.wall); if (!w) continue;
+    const len = Math.hypot(w.x1 - w.x0, w.z1 - w.z0) || 1, t = Math.min(1, ((o.at || 0) + 0.5) / len);
+    const p = { x: w.x0 + (w.x1 - w.x0) * t, z: w.z0 + (w.z1 - w.z0) * t };
+    if (!best || p.z > best.z) best = p;
+  }
+  return best;
+}
 
 const hash = (s) => [...String(s)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 2166136261);
 
@@ -33,8 +57,8 @@ export function showHood(host, opts) {
     minX = Math.min(minX, x0); maxX = Math.max(maxX, x0 + lot.w); minZ = Math.min(minZ, z0); maxZ = Math.max(maxZ, z0 + lot.d);
   }
   const pad = 6;
-  let P = false; // portrait: the road runs down the screen (x and z swapped when drawing)
-  const vbOf = () => (P ? [minZ - pad, minX - pad, maxZ - minZ + pad * 2, maxX - minX + pad * 2] : [minX - pad, minZ - pad - 4, maxX - minX + pad * 2, maxZ - minZ + pad * 2 + 4]);
+  let P = false; // portrait: the road runs down the screen (x and z swapped when drawing); extra room under the tip and over the button
+  const vbOf = () => (P ? [minZ - pad, minX - pad - 8, maxZ - minZ + pad * 2, maxX - minX + pad * 2 + 22] : [minX - pad, minZ - pad - 4, maxX - minX + pad * 2, maxZ - minZ + pad * 2 + 4]);
   let vb = vbOf();
 
   const lotSvg = (id) => {
@@ -48,9 +72,12 @@ export function showHood(host, opts) {
     if (box) {
       const x0 = Math.min(tx(box.minX), tx(box.maxX)), z0 = Math.min(tz(box.minZ), tz(box.maxZ));
       const roof = lot.roof?.color || LIVE.hood.roofColors[hh % LIVE.hood.roofColors.length];
-      house = `<rect x="${x0 + 0.4}" y="${z0 + 0.6}" width="${box.w}" height="${box.d}" rx="0.8" fill="rgba(40,50,30,.25)"/>
-        <rect x="${x0}" y="${z0}" width="${box.w}" height="${box.d}" rx="0.8" fill="${roof}"/>
-        <path d="M${x0} ${z0 + box.d / 2}h${box.w}" stroke="rgba(255,255,255,.35)" stroke-width="0.35"/>`;
+      const tall = lot.levels.length > 1, sh = tall ? 1.1 : 0.6; // a two-storey house casts a longer shadow
+      // the walk from the front door to the street
+      const door = frontDoor(lot);
+      const walk = door ? `<rect x="${tx(door.x) - 0.9}" y="${Math.min(tz(door.z), tz(lot.d))}" width="1.8" height="${Math.abs(tz(lot.d) - tz(door.z))}" fill="#e8dfcf"/>` : '';
+      house = `${walk}<rect x="${x0 + sh * 0.7}" y="${z0 + sh}" width="${box.w}" height="${box.d}" rx="0.8" fill="rgba(40,50,30,.25)"/>
+        <rect x="${x0}" y="${z0}" width="${box.w}" height="${box.d}" rx="0.8" fill="${roof}"/>${roofLines(lot.roof?.style, x0, z0, box.w, box.d)}`;
     }
     const trees = [0.15, 0.85].map((f, i) => `<circle cx="${r.x + r.w * f}" cy="${r.z + (r.flip ? r.d * 0.85 : r.d * 0.15) + i}" r="${1.4 + ((hh >>> i) % 3) * 0.3}" fill="${LIVE.hood.treeGreens[(hh >>> (i + 2)) % 4]}"/>`).join('');
     const label = h ? `<tspan font-weight="900">${esc(h.name)}</tspan>` : sale ? (sale.furnished ? 'Home for sale' : 'Empty lot') : '';
@@ -102,7 +129,7 @@ export function showHood(host, opts) {
     if (h) {
       const mem = membersOf(world, hid);
       info.innerHTML = `<div class="nb-row"><div class="nb-grow"><h2>The ${esc(h.name)} household</h2><div class="nb-muted" style="font-weight:700;font-size:13px">${esc(lot.name || id)}</div></div><button class="nb-iconbtn" data-a="close" style="box-shadow:none">${icon('close')}</button></div>
-        <div class="members">${mem.map((n) => `<div class="member">${portraitSvg(n, 52)}<span>${esc(n.first)}</span><small class="nb-muted">${AGE_LABEL[n.age] || ''}</small></div>`).join('')}</div>
+        <div class="members">${mem.map((n) => `<div class="member">${portraitSvg(n, 52)}<span>${esc(n.first)}</span><small class="nb-muted">${AGE_LABEL[n.age] || ''}</small>${n.career?.id ? `<small class="job">${esc(careerInfo(n.career)?.title || '')}</small>` : ''}</div>`).join('')}</div>
         <div class="facts"><span class="nb-fact">${icon('money')} ${money(h.funds)}</span><span class="nb-fact">${mem.length === 1 ? '1 person' : `${mem.length} people`}</span></div>
         ${opts.choosing ? '<div class="nb-muted">Someone already lives here.</div>' : `<button class="nb-btn primary big" style="width:100%" data-a="play" data-h="${hid}">${icon('play1')} Play the ${esc(h.name)}s</button>`}`;
     } else if (sale) {
@@ -116,6 +143,7 @@ export function showHood(host, opts) {
   };
 
   root.addEventListener('click', (e) => {
+    if (!opts.choosing) root.querySelector('.nb-hood-hint')?.remove(); // the tip has done its job once they tap
     const a = e.target.closest('[data-a]');
     if (a) {
       const k = a.dataset.a;
