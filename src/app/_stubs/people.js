@@ -4,7 +4,8 @@ import * as THREE from 'three';
 const COLS = ['#e36f5a', '#4f8fc0', '#7cbf6a', '#e7b544', '#a77bd0', '#4fb7a8'];
 const SKIN = ['#f1c7a5', '#d9a07a', '#a8714f', '#7a4e35'];
 
-export function createPeople(scene) {
+export function createPeople(scene, opts = {}) {
+  const levelH = opts.levelHeight || 3;
   const figs = new Map(); const root = new THREE.Group(); root.name = 'people'; scene.add(root);
   const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   const make = (n) => {
@@ -28,7 +29,7 @@ export function createPeople(scene) {
         const g = figs.get(n.id) || (figs.set(n.id, make(n)), figs.get(n.id));
         g.visible = true;
         const anim = n.action?.anim || 'idle';
-        g.position.set(n.pos.x, (n.pos.level || 0) * 2.8, n.pos.z);
+        g.position.set(n.pos.x, (n.pos.level || 0) * levelH, n.pos.z);
         let d = (n.facing || 0) - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, dt * 10);
         const lie = anim === 'sleep', sit = ['sit', 'watch_tv', 'computer', 'eat', 'read', 'toilet'].includes(anim);
         g.rotation.x = 0; g.rotation.z = lie ? Math.PI / 2 : 0;
