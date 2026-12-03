@@ -1,0 +1,19 @@
+{
+  "name": "neighborhood_roku",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Neighborhood Lite for Roku: a sideloadable BrightScript life sim in an isometric dollhouse view",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check-package.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "sprites": "node scripts/render_sprites.mjs && python3 scripts/optimize.py images/sprites",
+    "shots": "node scripts/shots.mjs"
+  },
+  "devDependencies": {
+    "brighterscript": "0.73.8",
+    "brs-node": "2.7.1"
+  },
+  "license": "UNLICENSED"
+}
