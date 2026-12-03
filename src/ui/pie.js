@@ -50,12 +50,13 @@ export function openPie(host, opts) {
   const draw = () => {
     const list = pages[page].map((it) => ({ ...it }));
     if (pages.length > 1) list.push({ id: '__more', label: page + 1 < pages.length ? 'More…' : 'Back', more: true });
-    const L = pieLayout(list.length, opts.x, opts.y, R + (list.length > 6 ? 14 : 0), innerWidth, innerHeight, 70, phone ? 130 : 160);
+    const itemW = phone ? LIVE.ui.pieItemWidth.phone : LIVE.ui.pieItemWidth.desktop;
+    const L = pieLayout(list.length, opts.x, opts.y, R + (list.length > 6 ? 14 : 0), innerWidth, innerHeight, 70, itemW);
     root.innerHTML = `<div class="nb-pie-c" style="left:${L.cx}px;top:${L.cy}px">
       <button class="nb-pie-hub" data-a="close" aria-label="Close">${opts.hubHtml || icon('close')}</button>
       ${opts.title ? `<div class="nb-pie-name">${esc(opts.title)}</div>` : ''}</div>
-      ${list.map((it, i) => `<button class="nb-pie-item ${it.disabled ? 'dis' : ''} ${it.more ? 'more' : ''}" data-i="${i}" style="left:${L.items[i].x}px;top:${L.items[i].y}px;--fx:${-L.items[i].dx}px;--fy:${-L.items[i].dy}px;animation-delay:${i * 22}ms" ${it.disabled ? `title="${esc(it.disabled)}"` : ''}>
-        <span class="pi">${icon(it.more ? 'more' : hasIcon(it.icon) ? it.icon : actionIcon({ interaction: it.id }))}</span><span>${esc(it.label)}${it.far ? ' <small>· walk there</small>' : ''}${it.disabled ? `<br><small>${esc(typeof it.disabled === 'string' ? it.disabled : '')}</small>` : ''}</span></button>`).join('')}`;
+      ${list.map((it, i) => `<button class="nb-pie-item ${it.disabled ? 'dis' : ''} ${it.more ? 'more' : ''}" data-i="${i}" style="max-width:${itemW}px;left:${L.items[i].x}px;top:${L.items[i].y}px;--fx:${-L.items[i].dx}px;--fy:${-L.items[i].dy}px;animation-delay:${i * 22}ms" ${it.disabled ? `title="${esc(it.disabled)}"` : ''}>
+        <span class="pi">${icon(it.more ? 'more' : hasIcon(it.icon) ? it.icon : actionIcon({ interaction: it.id }))}</span><span class="pl">${esc(it.label)}${it.far ? ' <small>· walk there</small>' : ''}${it.disabled ? `<br><small>${esc(typeof it.disabled === 'string' ? it.disabled : '')}</small>` : ''}</span></button>`).join('')}`;
     root._list = list;
   };
   const close = () => { root.remove(); removeEventListener('keydown', key); opts.onClose?.(); };

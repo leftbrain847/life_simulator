@@ -62,7 +62,7 @@ test('pie layout: items ring the hub and stay on screen', () => {
 });
 
 test('pie layout: no two choices overlap, on a phone or a desktop, few or many', () => {
-  for (const [w, h, itemW, r] of [[390, 844, 130, 112], [844, 390, 160, 124], [1440, 900, 160, 124]]) {
+  for (const [w, h, itemW, r] of [[390, 844, 130, 112], [390, 844, LIVE.ui.pieItemWidth.phone, 112], [1440, 900, LIVE.ui.pieItemWidth.desktop, 124], [844, 390, 160, 124], [1440, 900, 160, 124]]) {
     for (const n of [2, 4, 6, 9]) {
       const L = pieLayout(n, w * 0.8, h * 0.85, r, w, h, 70, itemW);
       for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
