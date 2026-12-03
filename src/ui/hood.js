@@ -5,8 +5,7 @@ import { icon } from './icons.js';
 import { portraitSvg } from './portrait.js';
 import { money, AGE_LABEL } from './format.js';
 import { LIVE } from '../app/config.js';
-import { occupants, lotsForSale, membersOf } from '../app/game.js';
-import { houseBox } from '../render/scene.js';
+import { occupants, lotsForSale, membersOf, houseBox } from '../app/game.js';
 
 const hash = (s) => [...String(s)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 2166136261);
 

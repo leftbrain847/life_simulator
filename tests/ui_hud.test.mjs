@@ -155,3 +155,39 @@ test('pie columns leave room above the top row for the name and note', () => {
   assert.ok(L.cy + L.labelY >= 0, 'name on screen');
   assert.equal(pieLayout(4, 600, 400, 112, 1200, 800).labelY, null);
 });
+
+test('loading progress: weighted steps, empty steps count as done', async () => {
+  const { progressOf } = await import('../src/ui/loading.js');
+  assert.equal(progressOf([{ done: 0, total: 7 }]), 0);
+  assert.equal(progressOf([{ done: 7, total: 7 }]), 1);
+  assert.equal(progressOf([{ done: 1, total: 1, weight: 1 }, { done: 1, total: 2, weight: 2 }]), 2 / 3);
+  assert.equal(progressOf([{ done: 0, total: 0 }]), 1);
+  assert.equal(progressOf([{ done: 9, total: 3 }]), 1);
+});
+
+test('installable: the manifest and icons are self-hosted, with relative paths (works under /life_simulator/)', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const root = new URL('../', import.meta.url);
+  const m = JSON.parse(readFileSync(new URL('public/manifest.webmanifest', root), 'utf8'));
+  assert.equal(m.start_url, './'); assert.equal(m.scope, './'); assert.equal(m.display, 'standalone');
+  for (const k of ['theme_color', 'background_color']) assert.match(m[k], /^#[0-9a-f]{6}$/);
+  const sizes = m.icons.map((i) => i.sizes);
+  assert.ok(sizes.includes('192x192') && sizes.includes('512x512') && m.icons.some((i) => i.purpose === 'maskable'));
+  for (const i of m.icons) { assert.ok(!/^(\/|https?:)/.test(i.src), `${i.src} is relative`); assert.ok(existsSync(new URL(`public/${i.src}`, root)), `${i.src} exists`); }
+  const html = readFileSync(new URL('index.html', root), 'utf8');
+  for (const [, href] of html.matchAll(/(?:href|src)="([^"]+)"/g)) assert.ok(href.startsWith('./'), `${href} is relative`);
+  assert.ok(!/serviceWorker/.test(readFileSync(new URL('src/main.js', root), 'utf8')), 'no service worker');
+});
+
+test('portraits follow the look: skin, hair colour and style, eyes, everyday top', async () => {
+  const { portraitColors, portraitSvg, hairStyleOf } = await import('../src/ui/portrait.js');
+  const look = { skin: '#8a5a3b', hair: 'bun', hairColor: '#a33b2b', eyes: '#3a7d44', outfits: { everyday: { top: '#123456' } } };
+  const n = { id: 'n1', age: 'adult', gender: 'f', look };
+  const c = portraitColors(n);
+  assert.equal(c.skin, '#8a5a3b'); assert.equal(c.hair, '#a33b2b'); assert.equal(c.eyes, '#3a7d44'); assert.equal(c.shirt, '#123456');
+  assert.equal(hairStyleOf(n), 'bun');
+  const svg = portraitSvg(n);
+  for (const col of ['#8a5a3b', '#a33b2b', '#3a7d44', '#123456']) assert.ok(svg.includes(col), col);
+  assert.ok(!portraitSvg({ ...n, look: { ...look, hair: 'bald' } }).includes('#a33b2b'), 'bald: no hair drawn');
+  assert.ok(['crop', 'side_part', 'bob', 'ponytail', 'bun', 'curled_bob'].includes(hairStyleOf({ id: 'x', gender: 'm' })));
+});

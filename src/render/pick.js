@@ -8,6 +8,7 @@ import { toNdc, pickColumn, pickGround as enginePickGround, PICK } from '../../v
 export function createPicker({ camera, canvas, getPeople, getObjects, getColumns = () => [], levelHeight = 2.8, maxDist = 400 }) {
   const cfg = { ...PICK, maxDist };
   const ray = new THREE.Raycaster(), v2 = new THREE.Vector2();
+  ray.layers.enableAll(); // batched furniture keeps its originals on a pick-only layer
   const aim = (cx, cy) => { const n = toNdc(cx, cy, canvas.getBoundingClientRect()); v2.set(n.x, n.y); camera.updateMatrixWorld(); ray.setFromCamera(v2, camera); return ray; };
   const ground = (cx, cy, level = 0) => {
     const g = enginePickGround(camera, toNdc(cx, cy, canvas.getBoundingClientRect()), level * levelHeight, cfg);
