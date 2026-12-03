@@ -1,5 +1,316 @@
-// Boot. Owned by the live-mode integration: screens (title -> neighborhood -> creator -> live) and the game loop.
+// Boot. Owned by the live-mode integration: screens (title -> neighborhood -> creator -> live) and the game loop
+// gluing sim, render and ui. Fixed-step sim at CONFIG.time.speeds, neighbors drawn between steps, pause when the tab
+// is hidden, Live / Buy / Build modes, autosave to localStorage.
+import './ui/styles.css';
 import { CONFIG } from './config.js';
+import { LIVE } from './app/config.js';
+import * as M from './app/modules.js';
+import { createClock, snapshotPositions, interpolated } from './app/loop.js';
+import { createSaves, memoryStorage, loadSettings, saveSettings } from './app/saves.js';
+import { newGame, planOf, moveInNew, onLot, objectsOn, spend, refund, saveMeta } from './app/game.js';
+import { createSound } from './app/sound.js';
+import { createView } from './render/index.js';
+import { showTitle, pickSlot } from './ui/title.js';
+import { showHood } from './ui/hood.js';
+import { createHud } from './ui/hud.js';
+import { openPie } from './ui/pie.js';
+import { openOptions, DEFAULT_SETTINGS } from './ui/options.js';
+import { el, esc } from './ui/dom.js';
+import { icon } from './ui/icons.js';
+import { portraitSvg } from './ui/portrait.js';
+import { eventsFor, pretty } from './ui/format.js';
+import { PHONE } from '../vendor/3d_engine/budget.js';
 
+const BUILD = import.meta.env.VITE_BUILD;
 const app = document.getElementById('app');
-app.textContent = `${CONFIG.game.title} (${import.meta.env.VITE_BUILD})`;
+app.textContent = '';
+const store = (() => { try { localStorage.setItem('nb.t', '1'); localStorage.removeItem('nb.t'); return localStorage; } catch { return memoryStorage(); } })();
+const saves = createSaves(store);
+let settings = loadSettings(store, DEFAULT_SETTINGS);
+const sound = createSound(); sound.set(settings);
+const device = PHONE ? 'phone' : 'desktop';
+const stage = el('div', 'nb-stage nb-hidden'); app.appendChild(stage);
+const overlay = el('div', 'nb-overlay'); app.appendChild(overlay);
+// the browser only starts audio after a gesture
+addEventListener('pointerdown', () => sound.unlock(), { capture: true });
+if (import.meta.env.DEV) window.__nb = { M, get G() { return G; }, saves };
+console.info(`Neighborhood ${BUILD} · modules:`, M.using);
+
+// ------------------------------------------------------------------ game state
+const G = { world: null, app: null, view: null, hud: null, selected: null, mode: 'live', modeHandle: null, lastSpeed: 1, screen: null, pie: null, running: false, seen: new WeakSet(), prev: {}, alpha: 1, keys: new Set(), autosaveAt: 0, hidden: false };
+const clock = createClock();
+
+function closeScreen() { G.screen?.close?.(); G.screen = null; }
+
+// ------------------------------------------------------------------ title
+function toTitle() {
+  stopLive(); closeScreen(); stage.classList.add('nb-hidden');
+  G.screen = showTitle(overlay, {
+    saves, build: BUILD,
+    onNew: () => { sound.click('open'); const g = newGame({ sim: M.sim, lotApi: M.lotApi }); G.world = g.world; G.app = g.app; toHood(); },
+    onContinue: (slot) => loadSlot(slot),
+    onLoad: (slot) => loadSlot(slot),
+  });
+}
+
+// ------------------------------------------------------------------ neighborhood
+function toHood(choosing = null) {
+  stopLive(); closeScreen(); stage.classList.add('nb-hidden');
+  G.screen = showHood(overlay, {
+    world: G.world, app: G.app, plan: planOf(G.world, G.app), choosing, startFunds: LIVE.start.funds,
+    onBack: () => toTitle(),
+    onPlay: (hid) => { sound.click('open'); enterLive(hid); },
+    onCreate: () => toCreator(),
+    onCancelChoose: () => toHood(),
+    onMoveIn: (lotId) => {
+      const r = moveInNew(G.world, G.app, M.sim, choosing, lotId);
+      if (!r.ok) { flash(r.reason); return; }
+      sound.click('money'); enterLive(r.householdId, true);
+    },
+  });
+}
+
+function toCreator() {
+  closeScreen();
+  const host = el('div', 'nb-creator-host'); host.style.cssText = 'position:absolute;inset:0;z-index:40'; overlay.appendChild(host);
+  let h = null;
+  try {
+    h = M.creator.openCreator(host, {
+      household: null,
+      onDone: (init) => { host.remove(); const hh = normaliseHousehold(init); if (!hh.members.length) return toHood(); toHood(hh); },
+      onCancel: () => { host.remove(); toHood(); },
+    });
+  } catch (err) { console.error('creator', err); host.remove(); toHood(); return; }
+  G.screen = { close: () => { h?.close?.(); host.remove(); } };
+}
+/** The creator may hand back { name, members } or { household: {...}, members } or a bare array of members. */
+function normaliseHousehold(init) {
+  if (Array.isArray(init)) return { name: init[0]?.last || 'New', members: init };
+  const members = init?.members || init?.household?.members || [];
+  return { name: init?.name || init?.household?.name || members[0]?.last || 'New', members, funds: init?.funds };
+}
+
+// ------------------------------------------------------------------ live mode
+function enterLive(hid, fresh = false) {
+  closeScreen();
+  const w = G.world, hh = w.households[hid]; if (!hh) return toHood();
+  G.app.active = { household: hid, lot: hh.lot };
+  stage.classList.remove('nb-hidden');
+  if (!G.view) {
+    G.view = createView(stage, { device, modules: M, quality: settings.quality });
+    G.view.onTap = onWorldTap;
+    G.view.onLongPress = onWorldTap;
+  }
+  const lot = w.lots[hh.lot];
+  G.view.setStreet(w, planOf(w, G.app), hh.lot);
+  G.view.setLot(lot, objectsOn(w, hh.lot));
+  G.view.setWalls('cutaway'); G.view.setLevel(0);
+  G.view.lookAt(lot.w / 2, lot.d / 2, true);
+  if (G.app.camera) G.view.rig.state = G.app.camera; else G.view.rig.setView({ dist: Math.max(lot.w, lot.d) * (innerWidth < innerHeight ? 1.45 : 1.3) });
+  if (!G.hud) G.hud = createHud(stage, hudCtx());
+  G.hud.root.classList.remove('nb-hidden');
+  const first = G.app.selected && hh.members.includes(G.app.selected) ? G.app.selected : hh.members.find((id) => !w.neighbors[id]?.away) || hh.members[0];
+  select(first, false);
+  for (const e of w.events) G.seen.add(e); // old news stays in the log only
+  G.mode = 'live'; if (!w.speed) w.speed = 1;
+  G.autosaveAt = performance.now() + LIVE.loop.autosaveMinutes * 60000;
+  if (fresh) { G.hud.toast({ text: `Welcome home, ${hh.name} household!`, kind: 'want' }); saveTo('auto', true); }
+  startLive();
+}
+
+function hudCtx() {
+  return {
+    world: () => G.world, active: () => G.app?.active, selected: () => G.selected, select: (id) => select(id, true),
+    speed: () => G.world?.speed ?? 0, setSpeed, mode: () => G.mode, setMode,
+    walls: () => G.view.walls, setWalls: (m) => G.view.setWalls(m), level: () => G.view.level, setLevel: (n) => G.view.setLevel(n),
+    levels: () => Math.max(1, G.world.lots[G.app.active.lot]?.levels?.length || 1),
+    focusSelected: () => G.selected && G.view.focus(G.selected), cancel: (id, i) => { M.sim.cancel(G.world, id, i); sound.click('tap'); },
+    openOptions: showOptions, click: () => sound.click('tap'),
+  };
+}
+
+function select(id, focus = true) {
+  G.selected = id; G.app.selected = id; G.view?.select(id);
+  const n = G.world.neighbors[id];
+  if (focus && n && !n.away) G.view.focus(id);
+  G.hud?.refresh();
+}
+
+function setSpeed(s) {
+  if (!G.world) return;
+  if (G.mode !== 'live' && s > 0) setMode('live');
+  if (G.world.speed) G.lastSpeed = G.world.speed;
+  G.world.speed = s; sound.setPaused(s === 0); G.hud?.refresh();
+}
+
+function setMode(m) {
+  if (m === G.mode) { if (m !== 'live') setMode('live'); return; }
+  G.modeHandle?.close?.(); G.modeHandle = null; G.pie?.close(); G.pie = null;
+  if (G.mode === 'live' && m !== 'live') { G.speedBeforeMode = G.world.speed; G.world.speed = 0; }
+  G.mode = m;
+  if (m === 'live') { G.world.speed = G.speedBeforeMode || G.lastSpeed || 1; G.hud.refresh(); return; }
+  const ctx = modeCtx();
+  try { G.modeHandle = (m === 'buy' ? M.buyMode.openBuyMode : M.buildMode.openBuildMode)(ctx); } catch (err) { console.error(m, err); flash(`${pretty(m)} mode failed to open.`); G.mode = 'live'; }
+  if (m === 'build' && G.view.walls === 'up') G.view.setWalls('cutaway');
+  G.hud.refresh();
+}
+
+/** What build and buy mode get: everything they need to edit the active lot and charge the household. */
+function modeCtx() {
+  const w = G.world, a = G.app.active;
+  return {
+    host: G.hud.modeHost, canvas: G.view.canvas, view: G.view, world: w, sim: M.sim, lotApi: M.lotApi, catalog: M.catalog, catalogById: M.catalogById,
+    lotId: a.lot, get lot() { return w.lots[a.lot]; }, household: w.households[a.household], device,
+    objects: () => objectsOn(w, a.lot),
+    funds: () => w.households[a.household].funds,
+    spend: (amount, what) => { const ok = spend(w, a.household, amount); if (!ok) flash(`Not enough money${what ? ' for ' + what : ''}.`); else sound.click('money'); return ok; },
+    refund: (amount) => refund(w, a.household, amount),
+    addObject: (obj) => { const o = { ...obj, lot: a.lot, level: obj.level || 0, rot: obj.rot || 0, color: obj.color || 0, state: obj.state || {} }; if (typeof M.sim.placeObject === 'function') return M.sim.placeObject(w, o); const id = `o${w.nextId++}`; w.objects[id] = { ...o, id }; return id; },
+    removeObject: (id) => { if (typeof M.sim.removeObject === 'function') M.sim.removeObject(w, id); else delete w.objects[id]; },
+    moveObject: (id, x, z, rot, level) => { const o = w.objects[id]; if (o) Object.assign(o, { x, z, rot: rot ?? o.rot, level: level ?? o.level }); },
+    setLot: (lot) => { w.lots[a.lot] = lot; G.view.setLot(lot, objectsOn(w, a.lot)); },
+    refresh: () => G.view.refreshLot(),
+    notify: (text, kind = 'info') => G.hud.toast({ text, kind }),
+    close: () => setMode('live'),
+  };
+}
+
+function onWorldTap(hit, e) {
+  if (G.mode !== 'live' || !G.world) return;
+  const w = G.world, sel = G.selected, n = w.neighbors[sel], hh = w.households[G.app.active.household];
+  if (hit.kind === 'none') return;
+  if (hit.kind === 'neighbor' && hh.members.includes(hit.id) && (hit.id === sel || !n || n.away)) { select(hit.id); return; }
+  if (!n || n.away) { flash(n ? `${n.first} is away right now.` : 'Pick a member of your household first.'); return; }
+  const target = hit.kind === 'neighbor' ? { kind: 'neighbor', id: hit.id } : hit.kind === 'object' ? { kind: 'object', id: hit.id } : { kind: 'ground', x: hit.x, z: hit.z, level: G.view.level };
+  let items = [];
+  try { items = M.sim.interactionsFor(w, sel, target) || []; } catch (err) { console.warn('interactionsFor', err); }
+  if (hit.kind === 'neighbor' && hh.members.includes(hit.id)) items = [{ id: '__select', label: `Switch to ${w.neighbors[hit.id].first}` }, ...items];
+  if (!items.length) return;
+  let title = '', hub = '';
+  if (hit.kind === 'neighbor') { const o = w.neighbors[hit.id]; title = `${o.first} ${o.last || ''}`; hub = portraitSvg(o, 56); }
+  else if (hit.kind === 'object') { const o = w.objects[hit.id]; const it = M.catalogById[o?.item]; title = it?.name || pretty(o?.item); hub = icon('star'); }
+  else { title = ''; hub = icon('walk'); }
+  sound.click('open');
+  G.pie?.close();
+  G.pie = openPie(stage, {
+    x: e.clientX, y: e.clientY, title, hubHtml: hub, items,
+    onPick: (id) => { G.pie = null; if (id === '__select') { select(hit.id); return; } M.sim.enqueue(w, sel, id, target); sound.click('pick'); G.hud.refresh(); },
+    onClose: () => { G.pie = null; },
+  });
+}
+
+// ------------------------------------------------------------------ the loop
+let raf = 0, last = 0;
+function startLive() { if (G.running) return; G.running = true; last = performance.now(); raf = requestAnimationFrame(frame); }
+function stopLive() { G.running = false; cancelAnimationFrame(raf); G.modeHandle?.close?.(); G.modeHandle = null; G.mode = 'live'; G.pie?.close(); G.pie = null; G.hud?.root.classList.add('nb-hidden'); if (G.view) G.app && (G.app.camera = G.view.rig.state); }
+
+function frame(now) {
+  if (!G.running) return;
+  raf = requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (G.hidden) return;
+  const w = G.world, a = G.app.active;
+  const ids = onLot(w, a.lot);
+  // the sim: whole fixed steps; positions before the last step are kept to draw between steps
+  const r = clock.advance(dt, w.speed || 0, (m) => M.sim.step(w, m), () => { G.prev = snapshotPositions(w.neighbors, ids); });
+  if (r.steps === 0 && !w.speed) G.prev = snapshotPositions(w.neighbors, ids);
+  // keyboard camera
+  keyCamera(dt);
+  const drawWorld = { ...w, neighbors: interpolated(w.neighbors, onLot(w, a.lot), G.prev, r.alpha) };
+  G.view.setInsets(G.hud.insets());
+  G.view.update(drawWorld, dt);
+  G.hud.update(dt);
+  const day = G.view.daylight(w.t); sound.setDaylight(day.night, day.sunUp);
+  news();
+  if (now > G.autosaveAt) { G.autosaveAt = now + LIVE.loop.autosaveMinutes * 60000; saveTo('auto', true); }
+}
+
+function news() {
+  const w = G.world, hh = w.households[G.app.active.household];
+  const fresh = w.events.filter((e) => !G.seen.has(e)); if (!fresh.length) return;
+  for (const e of fresh) G.seen.add(e);
+  for (const e of eventsFor(fresh, hh.members, hh.id).slice(-3)) {
+    G.hud.toast({ text: e.text || pretty(e.kind), kind: e.kind, who: Array.isArray(e.who) ? e.who[0] : e.who });
+    if (e.kind === 'money' || e.kind === 'want') sound.click('money'); else if (e.kind === 'need' || e.kind === 'bills') sound.click('alert');
+  }
+}
+
+function flash(text) { if (G.hud && !G.hud.root.classList.contains('nb-hidden')) G.hud.toast({ text, kind: 'info' }); else { const t = el('div', 'nb-card', esc(text)); t.style.cssText = 'position:fixed;left:50%;top:20%;transform:translateX(-50%);padding:12px 18px;font-weight:700;z-index:80'; document.body.appendChild(t); setTimeout(() => t.remove(), 2500); } }
+
+// ------------------------------------------------------------------ saving
+function saveTo(slot, quiet = false) {
+  if (!G.world) return;
+  if (G.view) G.app.camera = G.view.rig.state;
+  let data; try { data = M.sim.save(G.world); } catch (err) { console.error('save', err); flash('Could not save.'); return; }
+  const ok = saves.write(slot, { world: data, app: G.app, meta: saveMeta(G.world, G.app, Date.now()) });
+  if (!quiet || !ok) G.hud?.toast({ text: ok ? 'Game saved.' : 'Saving failed: storage is full.', kind: 'save' });
+}
+function loadSlot(slot) {
+  const rec = saves.read(slot); if (!rec) { flash('That save is empty.'); return; }
+  try { G.world = M.sim.load(rec.world); } catch (err) { console.error('load', err); flash('That save could not be read.'); return; }
+  G.app = rec.app; G.seen = new WeakSet(); G.prev = {}; clock.reset();
+  if (G.app.active && G.world.households[G.app.active.household]) enterLive(G.app.active.household); else toHood();
+}
+
+function showOptions() {
+  sound.click('open');
+  const wasSpeed = G.world?.speed;
+  if (G.world && G.running) G.world.speed = 0;
+  G.optionsOpen = true;
+  openOptions(overlay, {
+    settings: { ...settings, autonomy: G.world?.options?.autonomy ?? true, aging: G.world?.options?.aging ?? true }, inGame: G.running,
+    onChange: (s) => {
+      const q = s.quality !== settings.quality;
+      settings = { ...settings, quality: s.quality, muted: s.muted, volume: s.volume, music: s.music, ambient: s.ambient };
+      saveSettings(store, settings); sound.set(settings); if (!s.muted) sound.unlock();
+      if (G.world) { G.world.options = { ...(G.world.options || {}), autonomy: s.autonomy, aging: s.aging }; }
+      if (q && G.view) G.view.setQuality(s.quality);
+    },
+    onClose: () => { G.optionsOpen = false; if (G.world && G.running && G.mode === 'live' && wasSpeed) G.world.speed = wasSpeed; G.hud?.refresh(); },
+    onSave: () => pickSlot(overlay, saves, (slot) => saveTo(slot), 'save'),
+    onLoad: () => pickSlot(overlay, saves, (slot) => loadSlot(slot)),
+    onHood: () => { saveTo('auto', true); toHood(); },
+    onTitle: () => { saveTo('auto', true); toTitle(); },
+  });
+}
+
+// ------------------------------------------------------------------ keyboard
+const PAN_KEYS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
+addEventListener('keydown', (e) => {
+  if (!G.running || e.target.closest?.('input, select, textarea') || document.querySelector('.nb-modal')) return;
+  const k = e.key.toLowerCase();
+  if (PAN_KEYS[k] || k === 'q' || k === 'e' || k === '+' || k === '=' || k === '-' || k === '_') { G.keys.add(k === '=' ? '+' : k === '_' ? '-' : k); e.preventDefault(); return; }
+  if (k === ' ') { e.preventDefault(); setSpeed(G.world.speed ? 0 : (G.lastSpeed || 1)); return; }
+  if (k === '0') return setSpeed(0);
+  if (k === '1' || k === '2' || k === '3') { if (!G.pie) setSpeed(+k); return; }
+  if (k === 'tab') { e.preventDefault(); const m = G.world.households[G.app.active.household].members; select(m[(m.indexOf(G.selected) + 1) % m.length]); return; }
+  if (k === 'v') { G.view.setWalls({ up: 'cutaway', cutaway: 'down', down: 'up' }[G.view.walls]); G.hud.refresh(); return; }
+  if (k === 'f') { G.selected && G.view.focus(G.selected); return; }
+  if (k === 'pageup') { G.view.setLevel(Math.min((G.world.lots[G.app.active.lot].levels?.length || 1) - 1, G.view.level + 1)); G.hud.refresh(); return; }
+  if (k === 'pagedown') { G.view.setLevel(Math.max(0, G.view.level - 1)); G.hud.refresh(); return; }
+  if (e.key === 'F1' || e.key === 'F2' || e.key === 'F3') { e.preventDefault(); setMode(['live', 'buy', 'build'][+e.key[1] - 1]); return; }
+  if (k === 'escape' && !G.pie) { if (G.mode !== 'live') setMode('live'); else showOptions(); }
+});
+addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); G.keys.delete(k === '=' ? '+' : k === '_' ? '-' : k); });
+addEventListener('blur', () => G.keys.clear());
+function keyCamera(dt) {
+  if (!G.keys.size) return;
+  const C = LIVE.camera, rig = G.view.rig;
+  let r = 0, f = 0;
+  for (const k of G.keys) { const p = PAN_KEYS[k]; if (p) { r += p[0]; f += p[1]; } }
+  if (r || f) rig.move(r * C.keyPan * rig.goal.dist * dt, f * C.keyPan * rig.goal.dist * dt);
+  if (G.keys.has('q')) rig.rotate(C.keyRotate * dt);
+  if (G.keys.has('e')) rig.rotate(-C.keyRotate * dt);
+  if (G.keys.has('+')) rig.zoom(Math.exp(-C.keyZoom * dt));
+  if (G.keys.has('-')) rig.zoom(Math.exp(C.keyZoom * dt));
+}
+
+// ------------------------------------------------------------------ tab hidden: stop the clock, save, hush
+document.addEventListener('visibilitychange', () => {
+  G.hidden = document.hidden;
+  if (document.hidden) { if (G.running) saveTo('auto', true); sound.suspend(); }
+  else { last = performance.now(); clock.reset(); sound.resume(); }
+});
+addEventListener('pagehide', () => { if (G.running) saveTo('auto', true); });
+
+toTitle();

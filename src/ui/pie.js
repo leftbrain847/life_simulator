@@ -1,0 +1,62 @@
+// The pie menu: interactions in a ring round the tap, the target in the hub. Pages of LIVE.ui.piePage with a
+// "More" item. Keyboard: arrows move, Enter picks, Esc closes. Pure layout in pieLayout() (tested).
+import { el, esc } from './dom.js';
+import { icon, actionIcon } from './icons.js';
+import { LIVE } from '../app/config.js';
+
+/**
+ * Where n items go round (cx, cy) with radius r inside a w x h screen (margin m): angles from the top, clockwise; the
+ * centre moves in from the edges so every item fits. Returns { cx, cy, items: [{ x, y, dx, dy }] } (dx/dy from the hub).
+ */
+export function pieLayout(n, cx, cy, r, w, h, m = 70, itemW = 150) {
+  const half = itemW / 2;
+  const x = Math.max(r * 1.35 + half + 8 - (w < 500 ? r * 0.5 : 0), Math.min(w - r * 1.35 - half - 8 + (w < 500 ? r * 0.5 : 0), cx));
+  const y = Math.max(r + m * 0.5, Math.min(h - r - m * 0.5, cy));
+  const items = [];
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+    const dx = Math.cos(a) * r * 1.35, dy = Math.sin(a) * r;
+    items.push({ x: x + dx, y: y + dy, dx, dy });
+  }
+  return { cx: x, cy: y, items };
+}
+
+/** Open a pie. opts: { x, y, title, hubHtml, items: [{ id, label, disabled? }], onPick(id), onClose() } */
+export function openPie(host, opts) {
+  const root = el('div', 'nb-pie');
+  const per = LIVE.ui.piePage, phone = innerWidth < 700;
+  const R = LIVE.ui.pieRadius[phone ? 'phone' : 'desktop'];
+  let page = 0, focus = -1;
+  const pages = []; for (let i = 0; i < opts.items.length; i += per) pages.push(opts.items.slice(i, i + per));
+  if (!pages.length) pages.push([]);
+  const draw = () => {
+    const list = pages[page].map((it) => ({ ...it }));
+    if (pages.length > 1) list.push({ id: '__more', label: page + 1 < pages.length ? 'More…' : 'Back', more: true });
+    const L = pieLayout(list.length, opts.x, opts.y, R + (list.length > 6 ? 14 : 0), innerWidth, innerHeight, 70, phone ? 130 : 160);
+    root.innerHTML = `<div class="nb-pie-c" style="left:${L.cx}px;top:${L.cy}px">
+      <button class="nb-pie-hub" data-a="close" aria-label="Close">${opts.hubHtml || icon('close')}</button>
+      ${opts.title ? `<div class="nb-pie-name">${esc(opts.title)}</div>` : ''}</div>
+      ${list.map((it, i) => `<button class="nb-pie-item ${it.disabled ? 'dis' : ''} ${it.more ? 'more' : ''}" data-i="${i}" style="left:${L.items[i].x}px;top:${L.items[i].y}px;--fx:${-L.items[i].dx}px;--fy:${-L.items[i].dy}px;animation-delay:${i * 22}ms" ${it.disabled ? `title="${esc(it.disabled)}"` : ''}>
+        <span class="pi">${icon(it.more ? 'more' : actionIcon({ interaction: it.id }))}</span><span>${esc(it.label)}${it.disabled ? `<br><small>${esc(typeof it.disabled === 'string' ? it.disabled : '')}</small>` : ''}</span></button>`).join('')}`;
+    root._list = list;
+  };
+  const close = () => { root.remove(); removeEventListener('keydown', key); opts.onClose?.(); };
+  const choose = (i) => {
+    const it = root._list[i]; if (!it) return;
+    if (it.more) { page = (page + 1) % pages.length; focus = -1; draw(); return; }
+    if (it.disabled) return;
+    root.remove(); removeEventListener('keydown', key); opts.onPick(it.id);
+  };
+  const key = (e) => {
+    const n = root._list.length;
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { focus = (focus + 1) % n; root.querySelector(`[data-i="${focus}"]`)?.focus(); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { focus = (focus - 1 + n) % n; root.querySelector(`[data-i="${focus}"]`)?.focus(); e.preventDefault(); }
+    else if (/^[1-9]$/.test(e.key)) choose(+e.key - 1);
+  };
+  root.addEventListener('pointerdown', (e) => { if (e.target === root) { e.preventDefault(); close(); } });
+  root.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) choose(+b.dataset.i); else if (e.target.closest('[data-a=close]')) close(); });
+  addEventListener('keydown', key);
+  draw(); host.appendChild(root);
+  return { close, root };
+}

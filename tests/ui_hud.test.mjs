@@ -1,0 +1,95 @@
+// HUD helpers (no DOM): clock text, money, need colours, relationships, pie layout, camera rig and gestures.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { clockOf, money, needColor, pretty, moodWord, relWord, relationsOf, skillOf, eventsFor, actionLabel } from '../src/ui/format.js';
+import { pieLayout } from '../src/ui/pie.js';
+import { actionIcon, icon, hasIcon } from '../src/ui/icons.js';
+import { createDollhouseRig, createGestures } from '../src/render/camera.js';
+import { LIVE } from '../src/app/config.js';
+
+test('clock: day, weekday and 12-hour time from game minutes', () => {
+  assert.deepEqual((({ day, short, time, ampm }) => ({ day, short, time, ampm }))(clockOf(6 * 60)), { day: 1, short: 'Mon', time: '6:00', ampm: 'AM' });
+  const c = clockOf(1440 + 13 * 60 + 5); assert.equal(c.day, 2); assert.equal(c.short, 'Tue'); assert.equal(c.time, '1:05'); assert.equal(c.ampm, 'PM');
+  assert.equal(clockOf(0).time, '12:00'); assert.equal(clockOf(12 * 60).ampm, 'PM');
+});
+
+test('money and labels', () => {
+  assert.equal(money(20000), '$20,000'); assert.equal(money(-50.4), '-$50'); assert.equal(money(0), '$0');
+  assert.equal(pretty('grab_snack'), 'Grab Snack');
+  assert.equal(actionLabel({ interaction: 'take_shower' }), 'Take Shower'); assert.equal(actionLabel({ label: 'Nap', interaction: 'nap' }), 'Nap');
+});
+
+test('need colours run red to green', () => {
+  assert.equal(needColor(0), LIVE.ui.needColors[0]); assert.equal(needColor(100), LIVE.ui.needColors.at(-1));
+  assert.equal(needColor(-20), needColor(0)); assert.match(needColor(37), /^#[0-9a-f]{6}$/);
+});
+
+test('mood and relationship words', () => {
+  assert.equal(moodWord(80), 'Elated'); assert.equal(moodWord(-90), 'Miserable'); assert.equal(moodWord(0), 'Fine');
+  assert.equal(relWord({ friendship: 80, romance: 0 }), 'Best friend');
+  assert.equal(relWord({ friendship: 10, romance: 70 }), 'Sweetheart');
+  assert.equal(relWord({ friendship: 10, romance: 0, flags: ['married'] }), 'Spouse');
+  assert.equal(relWord({ friendship: -60, romance: 0 }), 'Rival');
+  const rels = { 'a|b': { a: 'a', b: 'b', friendship: 10, romance: 0 }, 'a|c': { a: 'a', b: 'c', friendship: 70, romance: 20 }, 'b|c': { a: 'b', b: 'c', friendship: 5, romance: 0 } };
+  assert.deepEqual(relationsOf(rels, 'a').map((r) => r.other), ['c', 'b']);
+});
+
+test('skills read numbers or {level, xp}', () => {
+  assert.deepEqual(skillOf(3.25), { level: 3, progress: 0.25 });
+  assert.deepEqual(skillOf({ level: 4, xp: 30, next: 60 }), { level: 4, progress: 0.5 });
+  assert.deepEqual(skillOf(undefined), { level: 0, progress: 0 });
+});
+
+test('toasts only for the played household', () => {
+  const ev = [{ who: 'n1', text: 'a' }, { who: 'n9', text: 'b' }, { who: null, text: 'c' }, { who: null, household: 'h2', text: 'd' }, { who: ['n9', 'n2'], text: 'e' }];
+  assert.deepEqual(eventsFor(ev, ['n1', 'n2'], 'h1').map((e) => e.text), ['a', 'c', 'e']);
+});
+
+test('icons: every action gets one', () => {
+  assert.equal(actionIcon({ interaction: 'cook_meal' }), 'cook');
+  assert.equal(actionIcon({ interaction: 'kiss' }), 'heart');
+  assert.equal(actionIcon({ interaction: 'mystery', anim: 'read' }), 'book');
+  assert.ok(hasIcon('hunger') && icon('nope').includes('<svg'));
+});
+
+test('pie layout: items ring the hub and stay on screen', () => {
+  for (const [x, y] of [[5, 5], [385, 840], [200, 400]]) {
+    const L = pieLayout(8, x, y, 112, 390, 844, 70, 130);
+    assert.equal(L.items.length, 8);
+    for (const it of L.items) { assert.ok(it.x - 65 >= -1 - 112 * 0.5 && it.x + 65 <= 391 + 112 * 0.5, `x ${it.x}`); assert.ok(it.y >= 0 && it.y <= 844, `y ${it.y}`); }
+    assert.ok(L.items[0].y < L.cy, 'the first item is at the top');
+  }
+});
+
+test('camera rig: limits, follow, easing and save state', () => {
+  const rig = createDollhouseRig();
+  rig.setView({ pitch: 9, dist: 1000 });
+  assert.equal(rig.goal.pitch, LIVE.camera.pitch.max); assert.equal(rig.goal.dist, LIVE.camera.dist.max);
+  rig.setBounds({ minX: 0, maxX: 10, minZ: 0, maxZ: 10 }); rig.setFocus(50, -5);
+  assert.deepEqual([rig.goal.x, rig.goal.z], [10, 0]);
+  rig.snap(); let v = rig.update(0.016);
+  assert.ok(v.pos.y > 0, 'camera above the ground'); assert.deepEqual(v.look, { x: 10, y: 0, z: 0 });
+  rig.follow(() => ({ x: 4, z: 6 })); for (let i = 0; i < 200; i++) v = rig.update(0.05);
+  assert.ok(Math.abs(v.look.x - 4) < 1e-3 && Math.abs(v.look.z - 6) < 1e-3);
+  rig.pan(30, 0); assert.equal(rig.following, false, 'panning lets go');
+  const s = rig.state; const r2 = createDollhouseRig(); r2.state = s; assert.deepEqual(r2.state, s);
+});
+
+test('camera rig: panning right moves the focus to the left of the view', () => {
+  const rig = createDollhouseRig(); rig.setView({ yaw: 0 }); rig.setFocus(0, 0);
+  rig.pan(100, 0); assert.ok(rig.goal.x < 0 && Math.abs(rig.goal.z) < 1e-9);
+  rig.setFocus(0, 0); rig.move(0, 1); assert.ok(rig.goal.z < 0, 'forward is away from the camera');
+});
+
+test('gestures: tap, drag, right-drag rotate, pinch zoom, long press', () => {
+  const rig = createDollhouseRig(), g = createGestures(rig);
+  g.down({ id: 1, x: 100, y: 100, button: 0, pointerType: 'mouse' }, 0);
+  assert.equal(g.up({ id: 1, x: 102, y: 101 }, 100), 'tap');
+  g.down({ id: 1, x: 100, y: 100, button: 0, pointerType: 'mouse' }, 0);
+  const x0 = rig.goal.x; g.move({ id: 1, x: 200, y: 100 }); assert.equal(g.up({ id: 1, x: 200, y: 100 }, 50), null); assert.notEqual(rig.goal.x, x0);
+  const yaw = rig.goal.yaw; g.down({ id: 1, x: 0, y: 0, button: 2, pointerType: 'mouse' }, 0); g.move({ id: 1, x: 80, y: 0 }); g.up({ id: 1, x: 80, y: 0 }); assert.notEqual(rig.goal.yaw, yaw);
+  const d = rig.goal.dist; g.down({ id: 1, x: 100, y: 100, pointerType: 'touch' }, 0); g.down({ id: 2, x: 200, y: 100, pointerType: 'touch' }, 0);
+  g.move({ id: 2, x: 300, y: 100 }); assert.ok(rig.goal.dist < d, 'spreading fingers zooms in'); g.up({ id: 2 }); assert.equal(g.up({ id: 1 }), null, 'a pinch is not a tap');
+  g.down({ id: 3, x: 10, y: 10, pointerType: 'touch' }, 0); assert.equal(g.up({ id: 3, x: 10, y: 10 }, 900), 'long');
+  const z = rig.goal.dist; g.wheel(100); assert.ok(rig.goal.dist > z, 'wheel down zooms out');
+});
