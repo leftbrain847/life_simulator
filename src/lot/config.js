@@ -1,5 +1,7 @@
-// Every tunable of the lot model (walls, openings, floors, rooms, walking, prices). Pure data: no three, no DOM.
-// Units: 1 tile = 1 metre. Money is plain dollars.
+// Engine defaults for the lot model (walls, openings, floors, rooms, walking, costs). Pure data: no three, no DOM.
+// Game-agnostic: no prices, material tables or room vocabulary live here. A game calls configureLot({...}) once at
+// boot to set its costs, prices, material ids and room rules (see src/lot/game_config.js for this game's).
+// Units: 1 tile = 1 metre.
 
 export const LOT = {
   tile: 1,
@@ -10,22 +12,23 @@ export const LOT = {
     height: 2.8,
     thickness: 0.15,
     maxLength: 40,
-    defaultInside: 'paint_white',
-    defaultOutside: 'siding_white',
+    defaultInside: 'interior', // material ids; the game sets its own
+    defaultOutside: 'exterior',
   },
-  // openings: geometry in metres (width along the wall, height, sill = bottom above the floor)
+  // opening shapes by item id: metres (width along the wall, height, sill = bottom above the floor) and look
+  // (doors: leaf 'slab' | 'glass' | 'double'; windows: mullions at fractions of the width, a transom at a fraction of the height)
   openings: {
-    door_basic: { kind: 'door', width: 0.9, height: 2.1, sill: 0, price: 280 },
-    door_glass: { kind: 'door', width: 1.0, height: 2.2, sill: 0, price: 520 },
-    door_double: { kind: 'door', width: 1.6, height: 2.2, sill: 0, price: 760 },
-    window_basic: { kind: 'window', width: 1.0, height: 1.2, sill: 0.9, price: 180 },
-    window_tall: { kind: 'window', width: 0.8, height: 2.0, sill: 0.4, price: 260 },
-    window_wide: { kind: 'window', width: 2.0, height: 1.2, sill: 0.9, price: 340 },
+    door_basic: { kind: 'door', width: 0.9, height: 2.1, sill: 0, leaf: 'slab' },
+    door_glass: { kind: 'door', width: 1.0, height: 2.2, sill: 0, leaf: 'glass' },
+    door_double: { kind: 'door', width: 1.6, height: 2.2, sill: 0, leaf: 'double' },
+    window_basic: { kind: 'window', width: 1.0, height: 1.2, sill: 0.9, mullions: [0.5] },
+    window_tall: { kind: 'window', width: 0.8, height: 2.0, sill: 0.4, transom: 0.7 },
+    window_wide: { kind: 'window', width: 2.0, height: 1.2, sill: 0.9, mullions: [1 / 3, 2 / 3] },
   },
   openingMargin: 0.08, // free wall kept at each wall end and between two openings
   openingSnap: 0.25, // build tools snap `at` to this step
   stairs: {
-    stairs_straight: { width: 1, length: 4, price: 900 },
+    stairs_straight: { width: 1, length: 4 },
   },
   roof: {
     styles: ['gable', 'hip', 'flat'],
@@ -36,13 +39,22 @@ export const LOT = {
     overhang: 0.45,
     flatParapet: 0.35,
   },
+  // money: all zero until the game configures it
   costs: {
-    wallPerMetre: 70,
-    paintPerMetre: 6, // per metre of wall side, on top of the material's own price
-    roofPerM2: 0, // the roof comes with the walls; restyling is free
-    landPerTile: 20, // a 30 x 20 lot = $12,000
-    refundRate: 0.6, // what demolishing gives back (undo always refunds in full)
+    wallPerMetre: 0,
+    paintPerMetre: 0, // per metre of wall side, on top of the material's own price
+    landPerTile: 0,
+    refundRate: 0, // share of the price that demolishing gives back (undo always refunds in full)
   },
+  // price lists by id: wall/floor materials (per metre of wall side / per tile), openings and stairs (each).
+  // A catalog item's own price wins over these for openings and stairs.
+  prices: { wall: {}, floor: {}, openings: {}, stairs: {} },
+  // allowed material ids (null = any id is accepted)
+  materials: { wall: null, floor: null },
+  stairsLandingFloor: 'floor', // floor id laid at the top of new stairs when there is none
+  // room kinds from contents: [{ kind, any: [tag or item id] }], first match wins
+  roomRules: [],
+  closetMaxArea: 3, // an empty enclosed space this small is a 'closet'
   walk: {
     res: 0.5, // walk grid cell size (m)
     wallClear: 0.2, // a cell whose centre is closer than this to a solid wall is blocked (diagonal walls)
@@ -52,63 +64,17 @@ export const LOT = {
   keepDoorsClear: true,
   // upstairs floors must sit over a downstairs room (or this many tiles out from one: a small overhang)
   upperOverhang: 0,
-  front: 's', // starter homes face the street on the south edge (z = d)
+  front: 's', // the street edge of a lot
 };
 
-// Wall materials: price is per metre of wall side. color is the swatch / fallback colour.
-export const WALL_MATERIALS = [
-  { id: 'paint_white', name: 'Chalk White Paint', price: 2, color: '#f1efe9', kind: 'paint' },
-  { id: 'paint_cream', name: 'Cream Paint', price: 2, color: '#efe4cc', kind: 'paint' },
-  { id: 'paint_sage', name: 'Sage Paint', price: 3, color: '#a9b79a', kind: 'paint' },
-  { id: 'paint_sky', name: 'Sky Paint', price: 3, color: '#a9c6dc', kind: 'paint' },
-  { id: 'paint_blush', name: 'Blush Paint', price: 3, color: '#e7bfb3', kind: 'paint' },
-  { id: 'paint_charcoal', name: 'Charcoal Paint', price: 3, color: '#45484d', kind: 'paint' },
-  { id: 'wallpaper_stripe', name: 'Striped Wallpaper', price: 6, color: '#d9d2bf', kind: 'wallpaper' },
-  { id: 'wallpaper_floral', name: 'Floral Wallpaper', price: 7, color: '#c9cfbf', kind: 'wallpaper' },
-  { id: 'brick_red', name: 'Red Brick', price: 14, color: '#9a4a38', kind: 'brick' },
-  { id: 'siding_white', name: 'White Lap Siding', price: 8, color: '#eceae4', kind: 'siding' },
-  { id: 'siding_blue', name: 'Harbor Blue Siding', price: 8, color: '#7d97ad', kind: 'siding' },
-  { id: 'siding_grey', name: 'Slate Grey Siding', price: 8, color: '#8d9096', kind: 'siding' },
-  { id: 'tile_white', name: 'White Wall Tile', price: 10, color: '#f3f3f1', kind: 'tile' },
-  { id: 'wood_panel', name: 'Oak Panelling', price: 12, color: '#b08a5e', kind: 'wood' },
-];
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+function merge(dst, src) {
+  for (const [k, v] of Object.entries(src || {})) {
+    if (isObj(v) && isObj(dst[k])) merge(dst[k], v);
+    else dst[k] = Array.isArray(v) ? v.slice() : isObj(v) ? merge({}, v) : v;
+  }
+  return dst;
+}
+/** Deep-merge a game's settings into LOT (costs, prices, materials, roomRules, wall defaults, ...). */
+export function configureLot(settings) { merge(LOT, settings); return LOT; }
 
-// Floor materials: price is per tile.
-export const FLOOR_MATERIALS = [
-  { id: 'oak_planks', name: 'Oak Planks', price: 12, color: '#c49a6c', kind: 'wood' },
-  { id: 'walnut_planks', name: 'Walnut Planks', price: 16, color: '#7a5539', kind: 'wood' },
-  { id: 'tile_white', name: 'White Tile', price: 10, color: '#eeeeea', kind: 'tile' },
-  { id: 'tile_checker', name: 'Checker Tile', price: 10, color: '#cfcfcf', kind: 'tile' },
-  { id: 'tile_slate', name: 'Slate Tile', price: 14, color: '#5d6268', kind: 'tile' },
-  { id: 'carpet_beige', name: 'Beige Carpet', price: 8, color: '#d8c8ad', kind: 'carpet' },
-  { id: 'carpet_blue', name: 'Blue Carpet', price: 8, color: '#5f7899', kind: 'carpet' },
-  { id: 'concrete', name: 'Concrete', price: 4, color: '#b5b3ad', kind: 'stone' },
-  { id: 'grass', name: 'Lawn', price: 1, color: '#6b9a45', kind: 'grass' },
-  { id: 'stone_patio', name: 'Stone Pavers', price: 9, color: '#8c867c', kind: 'stone' },
-];
-
-export const MATERIAL_BY_ID = {
-  wall: Object.fromEntries(WALL_MATERIALS.map((m) => [m.id, m])),
-  floor: Object.fromEntries(FLOOR_MATERIALS.map((m) => [m.id, m])),
-};
-
-// Room kinds guessed from contents: first rule whose tag/id matches wins, in this order.
-export const ROOM_RULES = [
-  { kind: 'bathroom', any: ['toilet', 'shower', 'bathtub'] },
-  { kind: 'nursery', any: ['crib'] },
-  { kind: 'bedroom', any: ['bed'] },
-  { kind: 'kitchen', any: ['stove', 'fridge', 'counter', 'sink_kitchen'] },
-  { kind: 'dining', any: ['dining_table'] },
-  { kind: 'living', any: ['sofa', 'tv'] },
-  { kind: 'study', any: ['desk', 'computer', 'bookshelf'] },
-  { kind: 'gym', any: ['treadmill', 'exercise_machine'] },
-];
-export const CLOSET_MAX_AREA = 3; // an empty enclosed space this small is a closet
-
-// Neighborhood lot sizes for empty lots (w x d, price is land only).
-export const EMPTY_LOTS = [
-  { id: 'lot_e1', name: '4 Birch Court', w: 24, d: 18 },
-  { id: 'lot_e2', name: '9 Willow Lane', w: 30, d: 20 },
-  { id: 'lot_e3', name: '15 Cedar Row', w: 36, d: 24 },
-  { id: 'lot_e4', name: '2 Aspen Corner', w: 20, d: 16 },
-];

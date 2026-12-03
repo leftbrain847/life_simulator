@@ -1,16 +1,16 @@
 // Prices: what an edit costs and what a lot is worth. Pure.
-import { LOT, MATERIAL_BY_ID } from './config.js';
+import { LOT } from './config.js';
 import { wallUnits, itemOf, listObjects, wallLen } from './geom.js';
 
-const wallPrice = (m) => MATERIAL_BY_ID.wall[m]?.price || 0;
-const floorPrice = (m) => MATERIAL_BY_ID.floor[m]?.price || 0;
+const wallPrice = (m) => LOT.prices.wall[m] || 0;
+const floorPrice = (m) => LOT.prices.floor[m] || 0;
 export function openingPrice(item, catalog) {
   const c = itemOf(item, catalog);
-  return c?.price ?? LOT.openings[item]?.price ?? 0;
+  return c?.price ?? LOT.prices.openings[item] ?? 0;
 }
 export function stairsPrice(item, catalog) {
   const c = itemOf(item, catalog);
-  return c?.price ?? LOT.stairs[item]?.price ?? 0;
+  return c?.price ?? LOT.prices.stairs[item] ?? 0;
 }
 
 /** Price of building this many metres of new wall. */

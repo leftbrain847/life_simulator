@@ -1,7 +1,7 @@
-// Starter homes and empty lots for the neighborhood. Built with the same edit functions the build tools use, so every
+// GAME CONTENT (not engine): starter homes and empty lots for the neighborhood. Built with the same edit functions the build tools use, so every
 // wall, opening, floor and object is checked by the real rules (a bad layout throws at load, and tests/lot_starters
 // checks that every object can be reached from the street).
-import { EMPTY_LOTS } from './config.js';
+import { EMPTY_LOTS } from './game_config.js';
 import { LotError, projectOnWall, tileKey } from './geom.js';
 import {
   emptyLot, addWall, addRoomWalls, addOpening, fillFloor, paintWalls, addStairs, setRoof, addFence, addLandscape,

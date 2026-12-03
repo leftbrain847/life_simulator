@@ -321,9 +321,9 @@ test('lot: build costs and refunds', () => {
   const diag = L.addWall(a, 0, 1, 1, 3, 3);
   assert.equal(L.editCost(a, diag).cost, Math.round(2 * Math.SQRT2 * L.LOT.costs.wallPerMetre));
   const f = L.fillFloor(a, 0, 0, 0, 1, 1, 'oak_planks');
-  assert.equal(L.editCost(a, f).cost, 4 * L.MATERIAL_BY_ID.floor.oak_planks.price);
+  assert.equal(L.editCost(a, f).cost, 4 * L.LOT.prices.floor.oak_planks);
   const op = L.addOpening(b, 0, b.levels[0].walls[0].id, 2, 'window_basic');
-  assert.equal(L.editCost(b, op).cost, L.LOT.openings.window_basic.price);
+  assert.equal(L.editCost(b, op).cost, L.LOT.prices.openings.window_basic);
   const p = L.paintWall(b, 0, b.levels[0].walls[0].id, 'a', 'brick_red');
   assert.equal(L.editCost(b, p).cost, L.paintCost('brick_red', 4));
 });
@@ -337,10 +337,20 @@ test('lot: lot value adds land, structure and furniture', () => {
 
 test('lot: useCatalog swaps the catalog; missing ids fall back to the stub', () => {
   const custom = [{ id: 'fridge_basic', footprint: [2, 1], price: 1, spots: [] }];
-  L.useCatalog(custom);
+  L.useGameCatalog(custom);
   try {
     assert.deepEqual(L.itemOf('fridge_basic').footprint, [2, 1]);
     assert.ok(L.itemOf('sofa_3'));
-  } finally { L.useCatalog(null); }
+  } finally { L.useGameCatalog(null); }
   assert.deepEqual(L.itemOf('fridge_basic').footprint, [1, 1]);
+});
+
+test('lot engine: core is game-agnostic (no prices until configured)', async () => {
+  const core = await import('../src/lot/config.js');
+  // the game has configured the shared LOT; the engine defaults themselves carry no money
+  const src = (await import('node:fs')).readFileSync(new URL('../src/lot/config.js', import.meta.url), 'utf8');
+  assert.match(src, /wallPerMetre: 0/);
+  assert.doesNotMatch(src, /paint_|siding_|oak_planks|\$/);
+  assert.equal(typeof core.configureLot, 'function');
+  assert.ok(L.LOT.costs.wallPerMetre > 0); // configured by src/lot/index.js
 });

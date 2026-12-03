@@ -1,6 +1,6 @@
 // Rooms: enclosed regions found by flood fill. Each tile is split into four triangles (N, E, S, W) by its diagonals so
 // 45-degree walls bound rooms exactly. A region touching the lot edge is outdoors; every other region is a room.
-import { CLOSET_MAX_AREA, ROOM_RULES } from './config.js';
+import { LOT } from './config.js';
 import { unitMap, tileKey, itemOf, listObjects, footprintRect, tagsOf, EPS } from './geom.js';
 
 const N = 0, E = 1, S = 2, W = 3;
@@ -72,7 +72,7 @@ export function regionAt(reg, x, z) {
 /**
  * rooms(lot, level, objects?, catalog?) -> [{ id, tiles: ['x,z'], area, kind, kinds, bounds }]
  * A tile belongs to a room when at least half of it (2 of 4 triangles) does. kind is guessed from the objects inside
- * (ROOM_RULES), 'closet' for a small empty room, else 'room'.
+ * (LOT.roomRules), 'closet' for a small empty room, else 'room'.
  */
 export function rooms(lot, level, objects = null, catalog) {
   const reg = regions(lot, level);
@@ -100,11 +100,11 @@ export function rooms(lot, level, objects = null, catalog) {
         const idx = regionAt(reg, (R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2);
         if (idx === room.index) for (const t of tagsOf(it)) found.add(t);
       }
-      room.kinds = ROOM_RULES.filter((r) => r.any.some((t) => found.has(t))).map((r) => r.kind);
-      room.kind = room.kinds[0] || (room.area <= CLOSET_MAX_AREA + EPS ? 'closet' : 'room');
+      room.kinds = LOT.roomRules.filter((r) => r.any.some((t) => found.has(t))).map((r) => r.kind);
+      room.kind = room.kinds[0] || (room.area <= LOT.closetMaxArea + EPS ? 'closet' : 'room');
     }
   } else {
-    for (const room of out) room.kind = room.area <= CLOSET_MAX_AREA + EPS ? 'closet' : 'room';
+    for (const room of out) room.kind = room.area <= LOT.closetMaxArea + EPS ? 'closet' : 'room';
   }
   return out;
 }

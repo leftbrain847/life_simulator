@@ -1,7 +1,9 @@
 // The lot model: walls, openings, floors, stairs, roof. Every edit is PURE: it returns a new Lot and never mutates the
 // one it was given, so undo/redo is "keep the previous Lot" (see src/ui/build.js). Invalid edits throw LotError
 // (reason is a short player-facing sentence); the matching check*() returns { ok, reason } without throwing.
-import { LOT, MATERIAL_BY_ID } from './config.js';
+import { LOT } from './config.js';
+
+const knownMat = (kind, id) => !LOT.materials[kind] || LOT.materials[kind].includes(id);
 import {
   EPS, LotError, canonical, wallShapeError, unitsOf, wallUnits, unitMap, wallLen, wallDir, openingSpec, openingSpan,
   tileKey, itemOf, footprintRect, localToWorld as localToWorldPure,
@@ -17,7 +19,7 @@ export function emptyLot({ id = 'lot1', w = 30, d = 20, name = 'Empty lot', pric
     value: 0,
     levels: [emptyLevel()],
     roof: { style: LOT.roof.defaultStyle, color: LOT.roof.defaultColor },
-    terrain: { grass: '#5d8a3a' },
+    terrain: { grass: '#5b8442' },
     fences: [],
     landscape: [],
     front: LOT.front,
@@ -31,7 +33,7 @@ export function normalizeLot(lot) {
   l.levels = l.levels?.length ? l.levels : [emptyLevel()];
   for (const lv of l.levels) { lv.walls ||= []; lv.openings ||= []; lv.floors ||= {}; lv.stairs ||= []; }
   l.roof ||= { style: LOT.roof.defaultStyle, color: LOT.roof.defaultColor };
-  l.terrain ||= { grass: '#5d8a3a' };
+  l.terrain ||= { grass: '#5b8442' };
   l.fences ||= []; l.landscape ||= []; l.front ||= LOT.front;
   l.nextId ||= 1 + Math.max(0, ...l.levels.flatMap((lv) => [...lv.walls, ...lv.openings, ...lv.stairs].map((o) => +String(o.id).replace(/\D/g, '') || 0)));
   return l;
@@ -310,7 +312,7 @@ export function flipOpening(lot, level, openingId) {
 
 // ---------------------------------------------------------------- paint & floors
 export function paintWall(lot, level, wallId, side, material) {
-  if (!MATERIAL_BY_ID.wall[material]) throw new LotError('Unknown wall material');
+  if (!knownMat('wall', material)) throw new LotError('Unknown wall material');
   if (side !== 'a' && side !== 'b') throw new LotError('Pick a wall side');
   const l = clone(lot);
   const w = levelOf(l, level).walls.find((w) => w.id === wallId);
@@ -320,7 +322,7 @@ export function paintWall(lot, level, wallId, side, material) {
 }
 /** Paint many wall sides at once: sides = [{ wall, side }]. */
 export function paintWalls(lot, level, sides, material) {
-  if (!MATERIAL_BY_ID.wall[material]) throw new LotError('Unknown wall material');
+  if (!knownMat('wall', material)) throw new LotError('Unknown wall material');
   if (!sides.length) throw new LotError('No walls to paint');
   const l = clone(lot);
   const lv = levelOf(l, level);
@@ -332,7 +334,7 @@ export function paintWalls(lot, level, sides, material) {
 }
 
 export function checkFloor(lot, level, x, z, material, roomsFn = roomsImpl) {
-  if (material !== null && !MATERIAL_BY_ID.floor[material]) return { ok: false, reason: 'Unknown floor' };
+  if (material !== null && !knownMat('floor', material)) return { ok: false, reason: 'Unknown floor' };
   if (x < 0 || z < 0 || x >= lot.w || z >= lot.d) return { ok: false, reason: 'Floors must stay on the lot' };
   if (level >= LOT.maxLevels) return { ok: false, reason: 'No such floor' };
   if (level > 0 && material !== null) {
@@ -471,7 +473,7 @@ export function addStairs(lot, level, x, z, rot, item = 'stairs_straight', objec
   lv.stairs.push(st);
   const [tx, tz] = stairsEnds(st).topTile;
   const up = l.levels[level + 1];
-  if (!up.floors[tileKey(tx, tz)]) up.floors[tileKey(tx, tz)] = 'oak_planks';
+  if (!up.floors[tileKey(tx, tz)]) up.floors[tileKey(tx, tz)] = LOT.stairsLandingFloor;
   // the stairwell has no floor
   for (const k of rectTiles(stairsRect(st))) delete up.floors[k];
   return l;

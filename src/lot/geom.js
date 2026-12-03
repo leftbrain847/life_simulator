@@ -1,6 +1,5 @@
 // Geometry helpers for the lot model: wall segments, wall units, footprints, spots. Pure.
 import { LOT } from './config.js';
-import { STUB_CATALOG } from './_catalog_stub.js';
 
 export const EPS = 1e-6;
 export const SQRT2 = Math.SQRT2;
@@ -10,10 +9,18 @@ export class LotError extends Error {
 }
 
 // ---------- catalog ----------
-let defaultCatalog = STUB_CATALOG;
+const EMPTY = [];
+let defaultCatalog = EMPTY;
+let fallbackCatalog = null;
 const catalogCache = new WeakMap();
-/** Set the catalog the lot model uses when a call passes none (array, map object or Map of CatalogItem). */
-export function useCatalog(catalog) { defaultCatalog = catalog || STUB_CATALOG; }
+/**
+ * Set the catalog the lot model uses when a call passes none (array, map object or Map of CatalogItem).
+ * fallback: a second catalog that fills ids the first lacks (e.g. a stub while the real catalog grows).
+ */
+export function useCatalog(catalog, fallback = fallbackCatalog) {
+  defaultCatalog = catalog || fallback || EMPTY;
+  fallbackCatalog = fallback || null;
+}
 export function catalogMap(catalog = defaultCatalog) {
   const cat = catalog || defaultCatalog;
   if (catalogCache.has(cat)) return catalogCache.get(cat);
@@ -22,8 +29,7 @@ export function catalogMap(catalog = defaultCatalog) {
   else if (Array.isArray(cat)) map = new Map(cat.map((i) => [i.id, i]));
   else if (Array.isArray(cat.items)) map = new Map(cat.items.map((i) => [i.id, i]));
   else map = new Map(Object.entries(cat));
-  // fall back to the stub for ids the given catalog lacks (keeps starters valid while the catalog grows)
-  if (cat !== STUB_CATALOG) for (const i of STUB_CATALOG) if (!map.has(i.id)) map.set(i.id, i);
+  if (fallbackCatalog && cat !== fallbackCatalog) for (const [id, i] of catalogMap(fallbackCatalog)) if (!map.has(id)) map.set(id, i);
   catalogCache.set(cat, map);
   return map;
 }
