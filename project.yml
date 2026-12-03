@@ -5,4 +5,4 @@ what: "Neighborhood: a life simulation for phone and desktop: create Neighbors, 
 next: "Tune the sim pacing (jobs, harder needs), modern clothes, Roku lite version (roku/)"
 active: true          # true pulls this repo's tasks into J's queue
 public: true          # informational; each sprint day's snapshot decides publishing
-settings_done: false  # J sets the repo settings listed in CLAUDE.md, then this flips to true
+settings_done: true   # J set the repo settings listed in CLAUDE.md (2026-12-03)
