@@ -301,7 +301,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       curWorld = world; curNight = s.night;
       if (world.objects && lot) syncObjects(world, Object.values(world.objects).filter((o) => o.lot === lot.id), s.night);
       M.furniture.animateFurniture?.(performance.now() / 1000, camera);
-      columns = Object.values(world.neighbors || {}).filter((n) => n.pos && !n.away && !n.deceased && (n.at ?? n.lot) === lot?.id).map((n) => ({ id: n.id, x: n.pos.x, y: (n.pos.level || 0) * LEVEL_H, z: n.pos.z, height: n.age === 'child' ? 1.2 : 1.75 }));
+      columns = Object.values(world.neighbors || {}).filter((n) => n.pos && !n.away && !n.deceased && (n.at ?? n.lot) === lot?.id).map((n) => ({ id: n.id, x: n.pos.x, y: ((n.pos.level || 0) + (n.pos.rise || 0)) * LEVEL_H, z: n.pos.z, height: n.age === 'child' ? 1.2 : 1.75 }));
       try { people.sync(world, dt); } catch (err) { if (!view._warned) { console.warn('people.sync', err); view._warned = true; } }
       // phones: Neighbors cast no sun shadow (figures are built over time, so look again now and then)
       if (device === 'phone' && !LIVE.render.phoneShadows.neighbors) neighborsRoot?.traverse((o) => { if (o.isMesh) o.castShadow = false; });

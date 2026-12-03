@@ -144,9 +144,9 @@ test('real lot: the street builds from the lot model with the real catalog, and 
   const L = world.lots[forSale[0]];
   const cells = pathfinder(world, L.id, 0, { x: 1, z: L.d - 1 }, { x: L.w - 2, z: L.d - 1 });
   assert.ok(cells && cells.length > 0);
-  assert.deepEqual(cells[cells.length - 1], { x: L.w - 2, z: L.d - 1 });
+  assert.deepEqual(cells[cells.length - 1], { x: L.w - 2, z: L.d - 1, level: 0 });
   // waypoints to cells: floored, no repeats, no start
-  assert.deepEqual(toCells([{ x: 1.5, z: 1.5 }, { x: 1.7, z: 1.2 }, { x: 3.2, z: 1.5 }, { x: 3.9, z: 1.1 }], { x: 1, z: 1 }), [{ x: 3, z: 1 }]);
+  assert.deepEqual(toCells([{ x: 1.5, z: 1.5 }, { x: 1.7, z: 1.2 }, { x: 3.2, z: 1.5 }, { x: 3.9, z: 1.1 }], { x: 1, z: 1 }), [{ x: 3, z: 1, level: 0 }]);
 });
 
 test('ceiling fixtures show only with the walls up (cut away they would read as discs on the floor)', () => {
@@ -157,4 +157,45 @@ test('ceiling fixtures show only with the walls up (cut away they would read as 
   assert.equal(fixtureShown(light, 'down'), false);
   assert.equal(fixtureShown(CATALOG.lamp_floor, 'down'), true);
   assert.equal(fixtureShown(null, 'down'), true);
+});
+
+test('two storeys (8 Juniper Drive): a Neighbor downstairs at bedtime climbs the stairs to an upstairs bed', async () => {
+  const lot = await import('../src/lot/index.js');
+  const { lotPathfinder } = await import('../src/app/nav.js');
+  lot.useGameCatalog(CATALOG);
+  const { world } = newGame({ sim, lotApi: lot, catalog: CATALOG, pathfinder: lotPathfinder(lot, sim), seed: 5 });
+  const hh = Object.values(world.households).find((h) => h.lot && world.lots[h.lot].levels.length > 1);
+  assert.ok(hh, 'a premade household lives in a two-storey home');
+  const beds = objectsOn(world, hh.lot).filter((o) => /^bed_/.test(o.item));
+  assert.ok(beds.length && beds.every((o) => o.level === 1), 'every bed is upstairs');
+  sim.setActiveHousehold(world, hh.id);
+  sim.step(world, (23 * 60 - (world.t % 1440) + 1440) % 1440);
+  const nb = world.neighbors[hh.members.find((id) => world.neighbors[id].age !== 'baby')];
+  const L = world.lots[hh.lot];
+  nb.action = null; nb.queue = []; nb.path = []; nb.thinkAt = 0;
+  nb.pos = { x: L.entry?.x ?? L.w / 2, z: (L.entry?.z ?? L.d - 1) - 1, level: 0 };
+  for (const k of Object.keys(nb.needs)) nb.needs[k] = 90;
+  nb.needs.energy = 10;
+  let rose = false;
+  for (let i = 0; i < 4 * 60 * 4 && !(nb.action?.base === 'sleep' && nb.action.phase === 'do'); i++) {
+    sim.step(world, sim.SIM.tickMinutes);
+    if (nb.pos.rise > 0 && nb.pos.rise < 1) rose = true;
+  }
+  assert.equal(nb.action?.base, 'sleep');
+  assert.equal(nb.action.phase, 'do');
+  assert.equal(nb.pos.level, 1);
+  assert.ok(rose, 'they went up the flight, not through the ceiling');
+});
+
+test('premade elders without a job start retired and stay out of work (Opal and Hugo Bellamy)', async () => {
+  const lot = await import('../src/lot/index.js');
+  const { lotPathfinder } = await import('../src/app/nav.js');
+  lot.useGameCatalog(CATALOG);
+  const { world } = newGame({ sim, lotApi: lot, catalog: CATALOG, pathfinder: lotPathfinder(lot, sim), seed: 7 });
+  const elders = Object.values(world.neighbors).filter((n) => n.age === 'elder' && !n.npc);
+  assert.ok(elders.length >= 2);
+  for (const n of elders) { assert.ok(n.retired?.pension > 0, `${n.first} retired`); assert.equal(n.career, null); }
+  sim.setActiveHousehold(world, elders.find((n) => n.first === 'Opal').household);
+  for (let i = 0; i < 2 * 1440 / sim.SIM.tickMinutes; i++) sim.step(world, sim.SIM.tickMinutes);
+  for (const n of elders) assert.equal(n.career, null, `${n.first} took a job`);
 });
