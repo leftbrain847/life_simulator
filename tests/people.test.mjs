@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { defaultLook, normalizeLook, toSpec, randomLook, inheritLook, baseFor, personsFor, stableKey, PERSONS, OUTFITS, HAIR, SHOES, OUTFIT_KINDS, STAGES, lightness } from '../src/render/people/spec.js';
-import { MOTIONS, ANIM_WORDS, clipFor, resolveChannels, ANIM_OUTFIT } from '../src/render/people/motions.js';
+import { MOTIONS, clipFor, resolveChannels } from '../src/render/people/motions.js';
+import { ANIM_WORDS, BEHAVIOURS, behaviourOf } from '../src/render/people/behaviours.js';
 import { limitsOf, isAngleChannel, keyedClip } from '../vendor/3d_engine/motion_author.js';
 import { PEOPLE_CONFIG } from '../src/render/people/config.js';
 
@@ -94,9 +95,9 @@ test('a child inherits from both parents', () => {
 });
 
 test('every anim word has a clip, and occasions pick outfits', () => {
-  for (const w of ANIM_WORDS) { const c = clipFor(w); assert.ok(c.kind === 'capture' || MOTIONS.some((m) => m.name === c.name), w); }
+  for (const w of ANIM_WORDS) { const c = clipFor(behaviourOf(w).clip); assert.ok(c.kind === 'capture' || MOTIONS.some((m) => m.name === c.name), w); }
   assert.equal(clipFor('nonsense').name, 'idle');
-  for (const k of Object.values(ANIM_OUTFIT)) assert.ok(OUTFIT_KINDS.includes(k));
+  for (const k of Object.values(BEHAVIOURS.outfit)) assert.ok(OUTFIT_KINDS.includes(k));
 });
 
 test('authored motions: closed loops, every channel keyed first, joints inside their limits', () => {

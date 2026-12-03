@@ -7,11 +7,19 @@
 //   people.sync(world, dt)              // every frame
 //   people.pickNeighbor(raycaster)      // -> neighbor id | null
 //   people.select(id) ; people.hover(id) ; people.figureOf(id) -> THREE.Object3D | null ; people.dispose()
+//
+// A Neighbor's anim word picks a behaviour (people/behaviours.js): a clip underneath (idle, walk, run, talk) and
+// world_builder's procedural body layers over it (vendor/world_builder/body_pose.js: sit, lie, kneel, lean, table, lap,
+// drink, stir, sweep, point, hand talk, the head's look-at; plus people/poses.js: wave, hug, kiss, dance, ...), eased in
+// and out. Furniture comes from n.action.spot when the sim gives it ({ seat, front: { ahead, top }, bed: { x, z, top,
+// head } }), else from BEHAVIOURS.furniture where they stand; n.action.with (a Neighbor id) is who they look at.
 import * as THREE from 'three';
 import { buildFigure, preload } from './people/figure.js';
 import { toSpec, stableKey } from './people/spec.js';
-import { ANIM_OUTFIT } from './people/motions.js';
-import { newTrack, stepTrack, animOf } from './people/track.js';
+import { newTrack, stepTrack, animOf, TRACK } from './people/track.js';
+import { BEHAVIOURS, behaviourOf, itemFor, seedOf } from './people/behaviours.js';
+import { extendBodies } from './people/poses.js';
+import { createBodies } from '../../vendor/world_builder/body_pose.js';
 import { makeRing, pulseRing, makeBubble, setBubble, makeTag, setTag, iconFor, MARKERS } from './people/markers.js';
 import { PHONE } from '../../vendor/3d_engine/budget.js';
 
@@ -32,13 +40,14 @@ export function createPeople(scene, o = {}) {
   const ring = makeRing('#ffffff'); ring.visible = false; group.add(ring);
   const proxyGeo = new THREE.CylinderGeometry(PEOPLE.pickRadius, PEOPLE.pickRadius, 1, 10).translate(0, 0.5, 0);
   const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
+  const bodies = createBodies(group, undefined, undefined, extendBodies);
 
   const colorOf = (world, hid) => {
     const h = world.households?.[hid]; if (h?.color) return h.color;
     if (!hhColor.has(hid)) hhColor.set(hid, PEOPLE.householdColors[hhColor.size % PEOPLE.householdColors.length]);
     return hhColor.get(hid);
   };
-  function specOf(n, anim) { return toSpec(n.look, { age: n.age, outfit: ANIM_OUTFIT[anim] || 'everyday' }); }
+  function specOf(n, anim) { return toSpec(n.look, { age: n.age, outfit: BEHAVIOURS.outfit[anim] || 'everyday' }); }
 
   function entryFor(n) {
     let e = entries.get(n.id);
@@ -46,7 +55,7 @@ export function createPeople(scene, o = {}) {
     const holder = new THREE.Group(); holder.name = `neighbor:${n.id}`; group.add(holder);
     const proxy = new THREE.Mesh(proxyGeo, proxyMat); proxy.userData.neighbor = n.id; proxy.scale.y = 1.7; holder.add(proxy);
     const bubble = makeBubble(), tag = makeTag(); group.add(bubble, tag);
-    e = { id: n.id, holder, proxy, bubble, tag, fig: null, base: null, key: '', want: null, pending: null, track: newTrack(n), anim: 'idle' };
+    e = { id: n.id, holder, proxy, bubble, tag, fig: null, body: null, key: '', want: null, pending: null, track: newTrack(n), anim: 'idle', clip: 'idle', seed: seedOf(n.id) };
     entries.set(n.id, e); return e;
   }
   /** Build or re-dress a figure for this spec (async; the old figure stays drawn until the new one is ready). */
@@ -64,18 +73,18 @@ export function createPeople(scene, o = {}) {
     buildFigure(base, spec).then((fig) => {
       building--;
       if (!alive || !entries.has(e.id) || e.want !== key) { fig.dispose(); if (e.pending === key) e.pending = null; return; }
-      if (e.fig) e.fig.dispose();
-      e.fig = fig; e.key = key; e.pending = null; e.holder.add(fig.root); e.proxy.scale.y = fig.height; fig.play(e.anim);
+      if (e.fig) { bodies.hide(e.body); e.fig.dispose(); }
+      e.fig = fig; e.body = { root: fig.root }; e.key = key; e.pending = null; group.add(fig.root); e.proxy.scale.y = fig.height; fig.play(e.clip);
     }, (err) => { building--; e.pending = null; console.warn('neighbor figure failed', e.id, err); });
   }
   function drop(e) {
-    e.fig?.dispose(); e.holder.removeFromParent(); e.bubble.removeFromParent(); e.tag.removeFromParent();
+    if (e.body) bodies.hide(e.body); e.fig?.dispose(); e.holder.removeFromParent(); e.bubble.removeFromParent(); e.tag.removeFromParent();
     e.tag.material.map?.dispose(); e.tag.material.dispose(); e.bubble.material.dispose();
     entries.delete(e.id);
   }
 
   let reshapes = 0;
-  const _v = new THREE.Vector3();
+  const _v = new THREE.Vector3(), _look = new THREE.Vector3();
   const api = {
     group,
     /** Bring the drawn Neighbors in line with the world; dt in real seconds. */
@@ -87,13 +96,20 @@ export function createPeople(scene, o = {}) {
         seen.add(n.id);
         const e = entryFor(n);
         stepTrack(e.track, n, dt);
-        const anim = animOf(n, e.track);
+        const anim = animOf(n, e.track), body = behaviourOf(anim);
         const spec = specOf(n, anim), key = stableKey(spec);
         if (key !== e.key) dress(e, spec, key);
         e.holder.position.set(e.track.x, e.track.y, e.track.z); e.holder.rotation.y = e.track.yaw;
         if (e.fig) {
-          if (anim !== e.anim || anim === 'walk' || anim === 'run') e.fig.play(anim, { speed: e.track.speed });
+          const moving = e.track.speed > TRACK.moving;
+          if (body.clip !== e.clip || moving) e.fig.play(body.clip, { speed: e.track.speed });
+          bodies.restore(e.body); // the clip's own pose back under last frame's layers
           e.fig.update(dt);
+          e.fig.root.position.set(e.track.x, e.track.y, e.track.z);
+          const other = n.action?.with != null ? entries.get(n.action.with) : null;
+          const lookAt = other ? _look.set(other.track.x, other.track.y + 1.5 * (other.fig?.spec?.scale || 1), other.track.z) : null;
+          bodies.apply(e.body, itemFor(n, e.track, body, { scale: e.fig.spec?.scale || 1, seed: e.seed, lookAt, moving }), body, dt, time);
+          e.clip = body.clip;
         }
         e.anim = anim;
         // markers over the head
@@ -120,7 +136,7 @@ export function createPeople(scene, o = {}) {
     hover(id) { hovered = id ?? null; },
     get selected() { return selected; },
     /** Debug and tests: { id: { anim, built, key } }. */
-    state() { return Object.fromEntries([...entries].map(([id, e]) => [id, { anim: e.anim, built: !!e.fig, pending: !!e.pending }])); },
+    state() { return Object.fromEntries([...entries].map(([id, e]) => [id, { anim: e.anim, clip: e.clip, layers: e.body ? Object.fromEntries(bodies.weights(e.body)) : {}, built: !!e.fig, pending: !!e.pending }])); },
     dispose() {
       alive = false;
       for (const e of [...entries.values()]) drop(e);

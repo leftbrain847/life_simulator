@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TRACK, newTrack, stepTrack, animOf, target } from '../src/render/people/track.js';
 import { iconFor, moodColor, DOING, WANT, ICONS } from '../src/render/people/icons.js';
-import { ANIM_WORDS } from '../src/render/people/motions.js';
+import { ANIM_WORDS } from '../src/render/people/behaviours.js';
 
 const n = (o = {}) => ({ id: 'a', pos: { x: 0, z: 0, level: 0 }, facing: 0, action: { anim: 'idle' }, ...o });
 
