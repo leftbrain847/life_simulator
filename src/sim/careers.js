@@ -42,20 +42,18 @@ export function joinCareer(world, nid, careerId) {
   nb.retired = null;
   const l = CAREERS[careerId].levels[0];
   addMoodlet(world, nb, 'hired');
-  emit(world, 'job', nid, `${fullName(nb)} got a job as ${l.title} (${CAREERS[careerId].label}): $${l.pay}/hour, ${dayList(l.days)} ${l.start}:00 for ${l.hours} hours.`);
+  emit(world, 'job', nid, { title: l.title, track: CAREERS[careerId].label, career: careerId, pay: l.pay, days: l.days, start: l.start, hours: l.hours });
   return true;
 }
 
 export function quitCareer(world, nid) {
   const nb = world.neighbors[nid];
   if (!nb?.career) return false;
-  emit(world, 'job', nid, `${fullName(nb)} quit the job as ${CAREERS[nb.career.id].levels[nb.career.level - 1].title}.`);
+  emit(world, 'job', nid, { title: CAREERS[nb.career.id].levels[nb.career.level - 1].title, quit: true }, 'quit_job');
   nb.career = null;
   return true;
 }
 
-const SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const dayList = (days) => (days.length === 5 && days[0] === 0 ? 'Mon-Fri' : days.map((d) => SHORT[d]).join(' '));
 
 // today's or the next shift for work or school: { kind, start, end }
 export function scheduleOf(nb) {
@@ -98,7 +96,7 @@ export function workTick(world, nb, prevT) {
   const start = dayStart + s.start * 60;
   const leaveAt = start - 10;
   if (prevT < start - SIM.careers.carpoolWarnMinutes && world.t >= start - SIM.careers.carpoolWarnMinutes && nb.at === nb.lot) {
-    emit(world, 'carpool', nb.id, `${s.kind === 'work' ? 'The carpool' : 'The school bus'} comes for ${nb.first} at ${s.start}:00.`);
+    emit(world, 'carpool', nb.id, { kind: s.kind, start: s.start });
   }
   if (prevT < leaveAt && world.t >= leaveAt) {
     if (nb.at !== nb.lot || nb.action?.base === 'pass_out') return missShift(world, nb, s.kind);
@@ -106,8 +104,7 @@ export function workTick(world, nb, prevT) {
     if (nb.action) endAction(world, nb, 'work');
     nb.queue = nb.queue.filter((q) => q.by === 'player');
     if (nb.holding) nb.holding = null;
-    nb.queue.unshift(makeOrder(world, nb, 'leave_lot', { kind: 'self' }, 'auto', { pt: lotEntry(world, nb.lot), then: s.kind, label: s.kind === 'work' ? 'Go to Work' : 'Go to School' }));
-    nb.queue[0].label = s.kind === 'work' ? 'Go to Work' : 'Go to School';
+    nb.queue.unshift(makeOrder(world, nb, 'leave_lot', { kind: 'self' }, 'auto', { pt: lotEntry(world, nb.lot), then: s.kind, }));
     nb.thinkAt = world.t;
   }
   // still on the lot at the start hour (stuck): go anyway
@@ -128,11 +125,11 @@ export function goAway(world, nb, kind) {
 function missShift(world, nb, kind) {
   if (kind === 'work') {
     nb.career.performance += SIM.careers.perfMissed;
-    emit(world, 'missed', nb.id, `${fullName(nb)} missed work today.`);
+    emit(world, 'missed', nb.id, { kind: 'work' });
     checkCareer(world, nb);
   } else {
     nb.school.perf = clamp(nb.school.perf + SIM.careers.perfMissed, -100, 100);
-    emit(world, 'missed', nb.id, `${fullName(nb)} missed school today.`);
+    emit(world, 'missed', nb.id, { kind: 'school' });
   }
 }
 
@@ -180,7 +177,7 @@ function finishWorkday(world, nb, away, hours) {
   if (away.energy < 35) perf += W.perfTired;
   if (away.hygiene < 25) perf += W.perfSmelly;
   c.performance = clamp(c.performance + perf, -100, 100 + 20);
-  emit(world, 'pay', nb.id, `${fullName(nb)} came home from work and earned $${pay}.`, { amount: pay });
+  emit(world, 'pay', nb.id, { amount: pay });
   checkCareer(world, nb);
 }
 
@@ -199,21 +196,21 @@ export function checkCareer(world, nb) {
       nb.stats.promotions++;
       addMoodlet(world, nb, 'promoted');
       noteDeed(world, nb, { type: 'promotion', level: c.level });
-      emit(world, 'promotion', nb.id, `${fullName(nb)} was promoted to ${next.title}! Now $${next.pay}/hour, plus a $${bonus} bonus.`, { level: c.level });
+      emit(world, 'promotion', nb.id, { level: c.level, title: next.title, pay: next.pay, bonus });
     } else if (!c.toldNeeds || world.t - c.toldNeeds > DAY * 2) {
       c.toldNeeds = world.t;
       c.performance = Math.min(c.performance, W.promoteAt);
-      const miss = requirementsText(world, nb, next).filter((r) => !r.done).map((r) => r.text).join(', ');
-      emit(world, 'career_needs', nb.id, `${fullName(nb)} is ready for a promotion but needs: ${miss}.`);
+      const missing = requirementsText(world, nb, next).filter((r) => !r.done).map((r) => r.text);
+      emit(world, 'career_needs', nb.id, { missing });
     } else c.performance = Math.min(c.performance, W.promoteAt);
   } else if (c.performance <= W.demoteAt) {
     if (c.level > 1) {
       c.level--;
       c.performance = 0;
       addMoodlet(world, nb, 'demoted');
-      emit(world, 'demotion', nb.id, `${fullName(nb)} was demoted to ${track.levels[c.level - 1].title}.`);
+      emit(world, 'demotion', nb.id, { title: track.levels[c.level - 1].title, level: c.level });
     } else {
-      emit(world, 'fired', nb.id, `${fullName(nb)} lost the job. Time to look for a new one.`);
+      emit(world, 'fired', nb.id);
       addMoodlet(world, nb, 'demoted');
       nb.career = null;
     }
@@ -232,7 +229,7 @@ function finishSchoolday(world, nb, away) {
   sc.homeworkDone = false;
   const wd = (dayOf(world.t) - 1) % 7;
   if (wd === S.reportDay) {
-    emit(world, 'grades', nb.id, `${fullName(nb)} brought home a report card: ${sc.grade}.`, { grade: sc.grade });
+    emit(world, 'grades', nb.id, { grade: sc.grade });
     if (sc.grade === 'A') addMoodlet(world, nb, 'proud_grades');
     if (sc.grade === 'D' || sc.grade === 'F') addMoodlet(world, nb, 'bad_grades');
   }
@@ -248,7 +245,7 @@ export function retire(world, nb) {
   if (!nb.career) return;
   const lvl = CAREERS[nb.career.id].levels[nb.career.level - 1];
   nb.retired = { pension: Math.round(lvl.pay * lvl.hours * SIM.life.pensionShare) };
-  emit(world, 'retired', nb.id, `${fullName(nb)} retired from ${CAREERS[nb.career.id].label} with a pension of $${nb.retired.pension} a day.`);
+  emit(world, 'retired', nb.id, { track: CAREERS[nb.career.id].label, pension: nb.retired.pension });
   addMoodlet(world, nb, 'retired');
   nb.career = null;
 }
@@ -278,7 +275,7 @@ export function billsTick(world, hh) {
     const amount = billsAmount(world, hh.id);
     hh.bills += amount;
     if (hh.billsDue == null) hh.billsDue = world.t + M.overdueDays * DAY;
-    emit(world, 'bills', null, `Bills arrived for the ${hh.name} household: $${amount}${hh.bills > amount ? ` ($${hh.bills} owed in all)` : ''}.`, { amount, household: hh.id });
+    emit(world, 'bills', null, { amount, owed: hh.bills, household: hh.name, hid: hh.id });
   }
   for (const id of hh.members) {
     const nb = world.neighbors[id];
@@ -295,7 +292,7 @@ function repossess(world, hh) {
   const pick = objs.find((x) => x.item.price >= hh.bills) || objs[objs.length - 1];
   if (pick) {
     removeObject(world, pick.o.id);
-    emit(world, 'repo', null, `The repo crew took the ${pick.item.name || pick.item.id} to cover $${hh.bills} in unpaid bills.`, { household: hh.id });
+    emit(world, 'repo', null, { item: pick.item.name || pick.item.id, amount: hh.bills, hid: hh.id });
   }
   hh.bills = 0; hh.billsDue = null;
 }

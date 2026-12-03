@@ -1,6 +1,7 @@
 // World state: creation, ids, events, catalog lookups, objects, households and neighbors.
 // Runtime-only things (the catalog, a pathfinder, path/grid caches) live in a WeakMap keyed by the world, so the
 // world itself stays plain JSON.
+import { eventText } from './text.js';
 import { SIM, NEEDS, SKILLS, AGES } from './config.js';
 import { seedState, rand, makeRng } from './rng.js';
 import { TRAITS, randomTraits, TRAIT_IDS } from '../content/traits.js';
@@ -63,8 +64,11 @@ export function createWorld({ seed = 1, catalog, pathfinder, townies = SIM.visit
 export function newId(world, prefix) { return `${prefix}${world.nextId++}`; }
 
 // UI notification. kind: promotion, birthday, friend, fire, bills, baby, want, ... who: neighbor id or null
-export function emit(world, kind, who, text, extra = {}) {
-  const ev = { n: ++world.eventSeq, t: world.t, kind, who: who ?? null, text, ...extra };
+// an event is a kind plus plain parameters; its sentence comes from the text table (textKey, default the kind)
+export function emit(world, kind, who, params = {}, textKey = kind) {
+  if (typeof params === 'string') params = { text: params };
+  const text = params.text ?? eventText(world, textKey, { ...params, who: who ?? null });
+  const ev = { ...params, n: ++world.eventSeq, t: world.t, kind, who: who ?? null, text };
   world.events.push(ev);
   if (world.events.length > SIM.maxEvents) world.events.splice(0, world.events.length - SIM.maxEvents);
   return ev;

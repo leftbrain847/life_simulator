@@ -7,7 +7,7 @@ export const AGES = ['baby', 'child', 'teen', 'adult', 'elder'];
 export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 export const SIM = {
-  version: 1,
+  version: 2,
   // fixed simulation tick in game minutes; step(world, dt) runs as many ticks as dt holds
   tickMinutes: 0.25,
   startMinute: 6 * 60, // a new world starts on day 1 (Monday) at 6:00
@@ -236,9 +236,10 @@ export const SIM = {
   },
 
   skills: {
-    // minutes of practice at gain 1 for level L -> L+1: base * (1 + L * growth)
-    minutesBase: 110,
-    growth: 0.9,
+    // minutes of practice at gain 1 for level L -> L+1 follow the mold's XP curve (engine/skills.js xpForLevel):
+    // base * growth^L, so level 1 takes ~2 hours and level 10 ~20 hours (about 82 hours from 0 to 10)
+    minutesBase: 115,
+    growth: 1.3,
     max: 10,
   },
 };

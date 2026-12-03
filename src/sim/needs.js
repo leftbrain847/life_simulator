@@ -1,4 +1,5 @@
 // Needs: decay, the urgency curve free will uses, and the room score.
+import { needText } from './text.js';
 import { SIM, NEEDS } from './config.js';
 import { clamp } from './util.js';
 import { itemOf, objectsOn, traitsOf, traitFlag } from './world.js';
@@ -7,7 +8,7 @@ import { gridFor, centerOf } from './grid.js';
 import { hourOf } from './clock.js';
 
 export { NEEDS };
-export const needLabel = (n) => SIM.needs.labels[n] || n;
+export const needLabel = (n) => needText(n);
 
 // discomfort of a need at value v (0..100): convex, steep near 0
 export function discomfort(need, v) {

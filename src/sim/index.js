@@ -1,5 +1,6 @@
 // The Sim API (see ARCHITECTURE.md): createWorld, addHousehold, step, interactionsFor, enqueue, cancel, save, load,
 // plus read helpers for the UI. Pure and deterministic: all randomness comes from world.rng.
+import { meals } from './text.js';
 import { SIM, NEEDS, SKILLS, AGES, WEEKDAYS } from './config.js';
 import {
   createWorld as _createWorld, addHousehold as _addHousehold, attachEnv, emit, fullName, itemOf, addObject, removeObject,
@@ -135,7 +136,7 @@ function failures(world, nb) {
     if (nb.holding) nb.holding = null;
     beginOrder(world, nb, makeOrder(world, nb, 'pass_out', { kind: 'self' }, 'auto'));
     addMoodlet(world, nb, 'passed_out');
-    emit(world, 'passed_out', nb.id, `${fullName(nb)} passed out from exhaustion!`);
+    emit(world, 'passed_out', nb.id);
   }
   if (nb.needs.bladder <= 0) {
     if (nb.action && nb.action.base !== 'pass_out') endAction(world, nb, 'accident');
@@ -146,12 +147,12 @@ function failures(world, nb) {
       addObject(world, { item: 'puddle', lot: nb.at, x, z, level: nb.pos.level || 0 });
     }
     addMoodlet(world, nb, 'embarrassed');
-    emit(world, 'accident', nb.id, `${fullName(nb)} could not hold it and had an accident.`);
+    emit(world, 'accident', nb.id);
   }
   if (nb.needs.hunger < F.starvingBelow) {
     if (!nb.lastWarn.hunger) {
       nb.lastWarn.hunger = world.t;
-      emit(world, 'starving', nb.id, `${fullName(nb)} is starving! Get them something to eat.`);
+      emit(world, 'starving', nb.id);
     }
   } else if (nb.needs.hunger > 30) nb.lastWarn.hunger = 0;
 }
@@ -191,7 +192,7 @@ function processPending(world) {
     else if (p.kind === 'repair') {
       let n = 0;
       for (const o of objectsOn(world, p.lot)) if (o.state?.broken) { o.state.broken = false; n++; }
-      if (n) emit(world, 'repaired', p.by, `The repair service fixed ${n} thing${n > 1 ? 's' : ''}.`);
+      if (n) emit(world, 'repaired', p.by, { count: n, service: true }, 'repair_done');
     } else if (p.kind === 'visit') visitorArrive(world, p.who, p.lot, p.stay, p.inviter);
     else if (p.kind === 'adoption') {
       const parents = (p.parents || []).map((id) => world.neighbors[id]).filter(Boolean);
@@ -206,10 +207,10 @@ function deliverPizza(world, p) {
     .filter(({ o, item }) => item && (isKind(item, 'dining_table') || isKind(item, 'counter') || isKind(item, 'table')) && !o.state.fire);
   surfaces.sort((a, b) => (isKind(b.item, 'dining_table') - isKind(a.item, 'dining_table')) || (Math.hypot(a.o.x - entry.x, a.o.z - entry.z) - Math.hypot(b.o.x - entry.x, b.o.z - entry.z)));
   const s = surfaces[0];
-  if (!s) { emit(world, 'pizza', p.by, 'The pizza arrived but there was nowhere to put it.'); return; }
+  if (!s) { emit(world, 'pizza', p.by, {}, 'pizza_nowhere'); return; }
   const prev = s.o.state.meal;
-  s.o.state.meal = { servings: (prev?.servings || 0) + SIM.cooking.pizzaServings, quality: 0.78, t: world.t, by: null, name: 'Pizza' };
-  emit(world, 'pizza', p.by, 'The pizza is here!', { obj: s.o.id });
+  s.o.state.meal = { servings: (prev?.servings || 0) + SIM.cooking.pizzaServings, quality: 0.78, t: world.t, by: null, name: meals().delivery };
+  emit(world, 'pizza', p.by, { obj: s.o.id }, 'pizza_here');
 }
 
 function placeNeighbor(world, nb) {
@@ -323,7 +324,7 @@ export function save(world) {
 
 export function load(str, opts = {}) {
   const world = typeof str === 'string' ? JSON.parse(str) : JSON.parse(JSON.stringify(str));
-  if (!world || typeof world !== 'object' || world.version == null) throw new Error('Not a Neighborhood save');
+  if (!world || typeof world !== 'object' || world.version == null) throw new Error('Not a save from this simulation');
   migrate(world);
   attachEnv(world, opts);
   return world;
@@ -331,7 +332,8 @@ export function load(str, opts = {}) {
 
 function migrate(world) {
   if (world.version > SIM.version) throw new Error(`Save is from a newer version (${world.version})`);
-  // version 1 is current; future migrations go here
+  // version 1 kept the rng as a bare uint32; version 2 uses the mold's { s } (same mulberry32 stream)
+  if (typeof world.rng === 'number') world.rng = { s: world.rng >>> 0 };
   world.version = SIM.version;
   world.pending = world.pending || [];
   world.layoutRev = world.layoutRev || {};

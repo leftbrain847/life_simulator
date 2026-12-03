@@ -1,6 +1,7 @@
 // The action runner: orders in a queue become actions made of stages; each stage walks to a spot, then does.
 // nb.action = { uid, id, base, arg, target, by, label, stages, stage, phase: 'walk'|'do', anim, elapsed, data, ... }
 // nb.queue  = pending orders [{ uid, id, base, arg, target, by, label }]
+import { moodText, status } from './text.js';
 import { SIM } from './config.js';
 import { dist, clamp } from './util.js';
 import { itemOf, emit, fullName, traitsOf, presentOn } from './world.js';
@@ -129,9 +130,9 @@ function actionProgress(act) {
 export function describe(world, nid) {
   const nb = world.neighbors[nid];
   if (!nb) return '';
-  if (nb.deceased) return 'Resting in peace';
-  if (nb.away) return nb.away.kind === 'work' ? 'At work' : nb.away.kind === 'school' ? 'At school' : 'Away';
-  if (!nb.action) return moodLabel(nb.mood).label;
+  if (nb.deceased) return status('deceased');
+  if (nb.away) return status(nb.away.kind === 'work' || nb.away.kind === 'school' ? nb.away.kind : 'away');
+  if (!nb.action) return moodText(moodLabel(nb.mood).id);
   return nb.action.label || nb.action.id;
 }
 
@@ -165,7 +166,7 @@ export function beginOrder(world, nb, order) {
 }
 
 function fail(world, nb, order, reason) {
-  if (order.by === 'player') emit(world, 'cant', nb.id, `${fullName(nb)} can not ${String(order.label || order.id).toLowerCase()}: ${reason}.`, { reason });
+  if (order.by === 'player') emit(world, 'cant', nb.id, { action: order.label || order.id, reason });
   nb.thinkAt = world.t + 1;
   return false;
 }

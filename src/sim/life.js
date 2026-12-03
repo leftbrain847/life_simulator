@@ -1,4 +1,5 @@
 // Life: birthdays and life stages, pregnancy and babies, moving in, and (gently) passing away.
+import { stageText } from './text.js';
 import { SIM, AGES } from './config.js';
 import { DAY } from './clock.js';
 import { rand, chance } from './rng.js';
@@ -14,11 +15,10 @@ import { TRAIT_IDS, traitsCompatible } from '../content/traits.js';
 import { babySleep } from './interactions.js';
 
 const NEXT = { baby: 'child', child: 'teen', teen: 'adult', adult: 'elder' };
-const STAGE_NAME = { baby: 'baby', child: 'child', teen: 'teenager', adult: 'adult', elder: 'elder' };
 
 export function lifeStageInfo(nb) {
   const len = SIM.life.stageDays[nb.age];
-  return { age: nb.age, label: STAGE_NAME[nb.age], day: nb.ageDays, of: len, next: NEXT[nb.age] || null, daysLeft: Math.max(0, len - nb.ageDays) };
+  return { age: nb.age, label: stageText(nb.age), day: nb.ageDays, of: len, next: NEXT[nb.age] || null, daysLeft: Math.max(0, len - nb.ageDays) };
 }
 
 // at midnight, for each member of the active household
@@ -52,7 +52,7 @@ export function growUp(world, nb) {
   if (to === 'teen') { while (nb.traits.length < 3) addRandomTrait(world, nb); }
   if (to === 'adult') nb.school = null;
   if (to === 'elder') retire(world, nb);
-  emit(world, 'birthday', nb.id, `Happy birthday! ${fullName(nb)} grew up into ${to === 'adult' || to === 'elder' ? 'an' : 'a'} ${STAGE_NAME[to]}.`, { age: to });
+  emit(world, 'birthday', nb.id, { age: to });
 }
 
 function addRandomTrait(world, nb) {
@@ -69,7 +69,7 @@ export function passAway(world, nb) {
   if (hh) hh.members = hh.members.filter((m) => m !== nb.id);
   nb.at = null;
   nb.queue = [];
-  emit(world, 'passed', nb.id, `${fullName(nb)} passed away peacefully, after a long and full life.`, { household: nb.household });
+  emit(world, 'passed', nb.id, { household: nb.household });
   // the people who loved them grieve
   for (const r of relationshipsOf(world, nb.id)) {
     const o = world.neighbors[r.other];
@@ -91,7 +91,7 @@ export function moveIn(world, nid, hid) {
     from.members = from.members.filter((m) => m !== nid);
     if (!from.townies && !from.members.length) {
       to.funds += from.funds;
-      emit(world, 'household', null, `The ${from.name} household moved in with the ${to.name}s, bringing $${from.funds}.`);
+      emit(world, 'household', null, { from: from.name, to: to.name, funds: from.funds }, 'household_merged');
       from.funds = 0;
       from.ended = true;
     }
@@ -102,7 +102,7 @@ export function moveIn(world, nid, hid) {
   nb.npc = false;
   to.members.push(nid);
   if (!nb.wants.length) rollWants(world, nb);
-  emit(world, 'moved_in', nid, `${fullName(nb)} moved in with the ${to.name} household.`, { household: hid });
+  emit(world, 'moved_in', nid, { household: to.name, hid });
   return true;
 }
 
@@ -114,12 +114,12 @@ export function conceive(world, a, b) {
   if (carrier) {
     carrier.pregnant = { since: world.t, due, partner: carrier === a ? b.id : a.id };
     addMoodlet(world, carrier, 'expecting', { minutes: SIM.family.pregnancyDays * DAY });
-    emit(world, 'pregnant', carrier.id, `${fullName(carrier)} is expecting a baby!`, { with: carrier.pregnant.partner });
+    emit(world, 'pregnant', carrier.id, { with: carrier.pregnant.partner });
   } else {
     // no one can carry: a baby joins by adoption after the same wait
     world.pending.push({ at: due, kind: 'adoption', household: a.household, parents: [a.id, b.id] });
     for (const x of [a, b]) addMoodlet(world, x, 'expecting', { minutes: SIM.family.pregnancyDays * DAY });
-    emit(world, 'pregnant', a.id, `${a.first} and ${b.first} are adopting a baby! The baby arrives in ${SIM.family.pregnancyDays} days.`, { with: b.id });
+    emit(world, 'pregnant', a.id, { with: b.id, adopting: true, days: SIM.family.pregnancyDays }, 'adopting');
   }
 }
 
@@ -154,7 +154,7 @@ export function bornInto(world, hid, parentIds, last) {
     if (m && !m.deceased) addMoodlet(world, m, 'new_baby');
   }
   placeBaby(world, baby, parents[0]);
-  emit(world, 'baby', baby.id, `Welcome, baby ${baby.first} ${baby.last}! ${parents.map((p) => p.first).join(' and ')} have a new ${baby.gender === 'f' ? 'daughter' : baby.gender === 'm' ? 'son' : 'child'}.`, { parents: parentIds });
+  emit(world, 'baby', baby.id, { parents: parentIds, gender: baby.gender });
   for (const p of parents) p.stats.babies = (p.stats.babies || 0) + 1;
   return baby.id;
 }
@@ -175,7 +175,7 @@ export function placeBaby(world, baby, near) {
     baby.crib = null;
     const p = nearestOpen(world, lotId, 0, near?.pos || { x: 1, z: 1 });
     baby.pos = { x: p.x, z: p.z, level: 0 };
-    emit(world, 'crib', baby.id, `Baby ${baby.first} needs a crib.`);
+    emit(world, 'crib', baby.id);
   }
   baby.prev = { x: baby.pos.x, z: baby.pos.z };
 }
@@ -192,7 +192,7 @@ export function babyTick(world, baby) {
     baby.queue.push({ uid: world.nextId++, id: 'baby_cry', base: 'baby_cry', target: { kind: 'self' }, by: 'auto' });
     if (!baby.lastWarn.cry || world.t - baby.lastWarn.cry > 240) {
       baby.lastWarn.cry = world.t;
-      emit(world, 'baby_needs', baby.id, `Baby ${baby.first} is crying: ${low.join(', ')}.`, { needs: low });
+      emit(world, 'baby_needs', baby.id, { needs: low });
     }
   }
   const crying = baby.action?.base === 'baby_cry';

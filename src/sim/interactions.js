@@ -13,6 +13,7 @@
 //   start(ctx, act) -> null | 'reason' (pay costs) · tick(ctx, act, minutes) · until(ctx, act) -> true to end early
 //   done(ctx, act) when the last stage ends · cancel(ctx, act)
 // ctx = { world, nb, order, base, arg, target, obj, item, other }
+import { actionLabel, meals, skillText } from './text.js';
 import { SIM } from './config.js';
 import { rand, chance, pick } from './rng.js';
 import { clamp, dist } from './util.js';
@@ -56,7 +57,7 @@ function maybeBreak(world, nb, obj, item) {
   p *= traitFlag(nb, 'breakMul', 1);
   if (p && chance(world, p)) {
     obj.state.broken = true;
-    emit(world, 'broken', nb.id, `The ${item.name || item.id} broke. It needs a repair.`, { obj: obj.id });
+    emit(world, 'broken', nb.id, { obj: obj.id, item: item.name || item.id });
     return true;
   }
   return false;
@@ -93,7 +94,7 @@ const standSpot = (s, item) => !spotIsOn(item, s);
 export const INTERACTIONS = {
   // ------------------------------------------------ food
   grab_snack: {
-    est: 5, label: 'Grab a Snack', anim: 'eat', ages: ALL, category: 'need', autonomous: true,
+    est: 5, anim: 'eat', ages: ALL, category: 'need', autonomous: true,
     ads: (ctx) => ({ hunger: 22 * quality(ctx.item, 'hunger', 40) }), check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 5, anim: 'eat' }],
     fx: { hunger: 4.4 },
@@ -101,18 +102,18 @@ export const INTERACTIONS = {
     done: (ctx) => addTrash(ctx.world, ctx.nb),
   },
   have_quick_meal: {
-    est: 16, label: 'Have a Quick Meal', anim: 'cook', ages: ALL, category: 'need', autonomous: true,
+    est: 16, anim: 'cook', ages: ALL, category: 'need', autonomous: true,
     ads: (ctx) => ({ hunger: 42 * quality(ctx.item, 'hunger', 40) }), check: (ctx) => needsWorking(ctx) || (holdingMeal(ctx.nb) ? 'Already has a plate' : null),
     plan: (ctx) => [{ obj: ctx.obj.id, dur: C.quickMealMinutes / 3, anim: 'cook' }],
     start: (ctx) => (spend(ctx.world, ctx.nb.household, C.mealCostPerServing) ? null : 'Can not afford it'),
     done: (ctx, act) => {
-      ctx.nb.holding = { kind: 'meal', quality: 0.5 * quality(ctx.item, 'hunger', 40), servings: 1, name: 'Sandwich' };
+      ctx.nb.holding = { kind: 'meal', quality: 0.5 * quality(ctx.item, 'hunger', 40), servings: 1, name: meals().quick };
       addTrash(ctx.world, ctx.nb);
       chainOrder(ctx.world, ctx.nb, 'eat', { kind: 'self' }, act.by);
     },
   },
   cook_meal: {
-    est: 40, label: 'Cook a Meal', anim: 'cook', ages: BIG, category: 'need', autonomous: true,
+    est: 40, anim: 'cook', ages: BIG, category: 'need', autonomous: true,
     ads: (ctx) => ({ hunger: foodWaiting(ctx) ? 0 : 58 }),
     bonus: (ctx) => (foodWaiting(ctx) ? -100 : ctx.nb.needs.hunger < 70 || familyHungry(ctx) ? 4 * (1 + ctx.nb.skills.cooking / 5) : 0),
     check: (ctx) => {
@@ -144,7 +145,7 @@ export const INTERACTIONS = {
     done: (ctx, act) => serveMeal(ctx, act),
   },
   prep_food: {
-    est: 20, label: 'Make a Salad', anim: 'cook', ages: BIG, category: 'need', autonomous: true,
+    est: 20, anim: 'cook', ages: BIG, category: 'need', autonomous: true,
     ads: (ctx) => ({ hunger: foodWaiting(ctx) ? 0 : 48 }),
     bonus: (ctx) => (foodWaiting(ctx) ? -100 : ctx.nb.needs.hunger < 70 || familyHungry(ctx) ? 2 * (1 + ctx.nb.skills.cooking / 5) : 0), check: (ctx) => needsWorking(ctx) || (holdingMeal(ctx.nb) ? 'Already has a plate' : null),
     plan: (ctx) => {
@@ -163,7 +164,7 @@ export const INTERACTIONS = {
     done: (ctx, act) => serveMeal(ctx, act),
   },
   grab_plate: {
-    est: 20, label: (ctx) => `Grab a Plate of ${ctx.obj?.state?.meal?.name || 'Food'}`, anim: 'idle', ages: ALL, category: 'need', autonomous: true, implicit: true,
+    est: 20, anim: 'idle', ages: ALL, category: 'need', autonomous: true, implicit: true,
     applies: (obj) => obj.state?.meal?.servings > 0,
     ads: (ctx) => ({ hunger: C.mealHungerBase * (ctx.obj.state.meal?.quality || 0.6) }),
     check: (ctx) => (!(ctx.obj?.state?.meal?.servings > 0) ? 'No food here' : holdingMeal(ctx.nb) ? 'Already has a plate' : ctx.nb.needs.hunger > 90 ? 'Not hungry' : null),
@@ -179,7 +180,7 @@ export const INTERACTIONS = {
     },
   },
   eat: {
-    est: 18, label: 'Eat', anim: 'eat', ages: ALL, category: 'need', autonomous: true, on: 'any',
+    est: 18, anim: 'eat', ages: ALL, category: 'need', autonomous: true, on: 'any',
     ads: (ctx) => ({ hunger: C.mealHungerBase * (ctx.nb.holding?.quality || 0.6) }),
     check: (ctx) => (holdingMeal(ctx.nb) ? null : 'Needs a plate of food'),
     plan: (ctx) => {
@@ -219,12 +220,12 @@ export const INTERACTIONS = {
 
   // ------------------------------------------------ bathroom
   wash_hands: {
-    label: 'Wash Hands', anim: 'clean', ages: ALL, category: 'need', autonomous: true,
+    anim: 'clean', ages: ALL, category: 'need', autonomous: true,
     ads: () => ({ hygiene: 8 }), check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 2, anim: 'clean' }], fx: { hygiene: 3.5 },
   },
   wash_dishes: {
-    est: 10, label: 'Wash the Dishes', anim: 'clean', ages: BIG, category: 'chore', autonomous: true,
+    est: 10, anim: 'clean', ages: BIG, category: 'chore', autonomous: true,
     ads: (ctx) => ({ room: Math.min(40, 14 * dishesOnLot(ctx.world, ctx.nb)) }), bonus: () => 1,
     check: (ctx) => needsWorking(ctx) || (dishesOnLot(ctx.world, ctx.nb) ? null : 'No dirty dishes'),
     plan: (ctx) => {
@@ -242,21 +243,21 @@ export const INTERACTIONS = {
     },
   },
   use_toilet: {
-    est: 5, label: 'Use the Toilet', anim: 'toilet', ages: ALL, category: 'need', autonomous: true,
+    est: 5, anim: 'toilet', ages: ALL, category: 'need', autonomous: true,
     ads: () => ({ bladder: 90 }), check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 8, fill: 'bladder', anim: 'toilet', seat: true }],
     fx: { bladder: 24, hygiene: -0.4 },
     done: (ctx) => useWear(ctx.world, ctx.nb, ctx.obj, ctx.item),
   },
   take_shower: {
-    est: 18, label: 'Take a Shower', anim: 'shower', ages: ALL, category: 'need', autonomous: true,
+    est: 18, anim: 'shower', ages: ALL, category: 'need', autonomous: true,
     ads: (ctx) => ({ hygiene: 70 * quality(ctx.item, 'hygiene', 60), comfort: 6 }), check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 24, fill: 'hygiene', anim: 'shower' }],
     fx: { hygiene: 5.2, comfort: 0.4 },
     done: (ctx) => { useWear(ctx.world, ctx.nb, ctx.obj, ctx.item); if (ctx.nb.needs.hygiene > 85) addMoodlet(ctx.world, ctx.nb, 'refreshed'); },
   },
   take_bath: {
-    est: 40, label: 'Take a Bath', anim: 'bath', ages: ALL, category: 'need', autonomous: true,
+    est: 40, anim: 'bath', ages: ALL, category: 'need', autonomous: true,
     ads: (ctx) => ({ hygiene: 60 * quality(ctx.item, 'hygiene', 60), comfort: 25, fun: 5 }), check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 40, fill: 'hygiene', anim: 'bath', seat: true }],
     fx: { hygiene: 3.2, comfort: 1.3, fun: 0.25 },
@@ -265,7 +266,7 @@ export const INTERACTIONS = {
 
   // ------------------------------------------------ rest
   sleep: {
-    est: 420, label: 'Sleep', anim: 'sleep', ages: ALL, category: 'need', autonomous: true,
+    est: 420, anim: 'sleep', ages: ALL, category: 'need', autonomous: true,
     ads: (ctx) => ({ energy: 80 * bedQuality(ctx.item) * sleepTimeFactor(ctx), comfort: 12 }),
     bonus: (ctx) => (sleepTimeFactor(ctx) > 1 ? SIM.autonomy.sleepNightBonus * (1 - ctx.nb.needs.energy / 100) : 0),
     check: (ctx) => needsWorking(ctx) || (ctx.nb.needs.energy > 92 ? 'Not tired' : null),
@@ -283,27 +284,27 @@ export const INTERACTIONS = {
     },
   },
   nap: {
-    est: 80, label: 'Nap', anim: 'sleep', ages: ALL, category: 'need', autonomous: true,
+    est: 80, anim: 'sleep', ages: ALL, category: 'need', autonomous: true,
     ads: (ctx) => ({ energy: 28 * (isBed(ctx.item) ? bedQuality(ctx.item) : 0.8) * (sleepTimeFactor(ctx) > 1 ? 0.5 : 1), comfort: 8 }),
     check: (ctx) => needsWorking(ctx) || (ctx.nb.needs.energy > SIM.autonomy.napBelow && ctx.order.by === 'auto' || ctx.nb.needs.energy > 90 ? 'Not tired' : null),
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 90, fill: 'energy', anim: 'sleep', seat: true, sleeping: true, spots: onSeat }],
     fx: { energy: 0.24, comfort: 0.2 },
   },
   relax_in_bed: {
-    est: 30, label: 'Relax', anim: 'sleep', ages: ALL, category: 'need', autonomous: true,
+    est: 30, anim: 'sleep', ages: ALL, category: 'need', autonomous: true,
     ads: () => ({ comfort: 35, energy: 4 }), check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 30, fill: 'comfort', anim: 'sit', seat: true, spots: onSeat }],
     fx: { comfort: 2.4, energy: 0.05 },
   },
   sit: {
-    est: 20, label: 'Sit', anim: 'sit', ages: ALL, category: 'need', autonomous: true,
+    est: 20, anim: 'sit', ages: ALL, category: 'need', autonomous: true,
     ads: (ctx) => ({ comfort: 12 + 3 * (ctx.item.comfort || 3) }), check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 25, fill: 'comfort', anim: 'sit', seat: true, spots: onSeat }],
   },
 
   // ------------------------------------------------ fun
   watch_tv: {
-    est: 60, label: 'Watch TV', anim: 'watch_tv', ages: ALL, category: 'fun', autonomous: true,
+    est: 60, anim: 'watch_tv', ages: ALL, category: 'fun', autonomous: true,
     ads: (ctx) => ({ fun: 32 * quality(ctx.item, 'fun', 30), comfort: 6 }), check: needsWorking,
     plan: (ctx) => {
       const c = centerOf(ctx.obj, ctx.item);
@@ -319,18 +320,18 @@ export const INTERACTIONS = {
     done: (ctx) => maybeBreak(ctx.world, ctx.nb, ctx.obj, ctx.item),
   },
   play_games: {
-    est: 60, label: 'Play Games', anim: 'computer', ages: ALL, category: 'fun', autonomous: true,
+    est: 60, anim: 'computer', ages: ALL, category: 'fun', autonomous: true,
     ads: (ctx) => ({ fun: 38 * quality(ctx.item, 'fun', 35) }), check: needsWorking,
     plan: (ctx) => [computerStage(ctx, 60)], fx: { fun: 0.9 }, skill: { name: 'logic', rate: 0.25 },
     done: (ctx) => maybeBreak(ctx.world, ctx.nb, ctx.obj, ctx.item),
   },
   browse_web: {
-    est: 30, label: 'Browse the Web', anim: 'computer', ages: ALL, category: 'fun', autonomous: true,
+    est: 30, anim: 'computer', ages: ALL, category: 'fun', autonomous: true,
     ads: () => ({ fun: 16, social: 12 }), check: needsWorking,
     plan: (ctx) => [computerStage(ctx, 30)], fx: { fun: 0.5, social: 0.45 },
   },
   work_from_home: {
-    est: 120, label: 'Work from Home', anim: 'computer', ages: GROWN, category: 'work', autonomous: true,
+    est: 120, anim: 'computer', ages: GROWN, category: 'work', autonomous: true,
     bonus: (ctx) => 4, check: (ctx) => needsWorking(ctx) || (!ctx.nb.career ? 'Needs a job' : null),
     plan: (ctx) => [computerStage(ctx, 120)], fx: { fun: -0.15 },
     tick: (ctx, act, m) => {
@@ -344,7 +345,7 @@ export const INTERACTIONS = {
     done: (ctx, act) => payOut(ctx, act), cancel: (ctx, act) => payOut(ctx, act),
   },
   find_job: {
-    label: (ctx) => (ctx.arg ? `Find a Job: ${CAREERS[ctx.arg]?.label}` : 'Find a Job'), anim: 'computer', ages: GROWN, category: 'work', on: 'object|self',
+    anim: 'computer', ages: GROWN, category: 'work', on: 'object|self',
     variants: (ctx) => CAREER_IDS.filter((id) => id !== ctx.nb.career?.id),
     autonomous: true,
     bonus: (ctx) => (!ctx.nb.career && (ctx.world.households[ctx.nb.household]?.funds || 0) < 3000 ? 14 : -100),
@@ -354,7 +355,7 @@ export const INTERACTIONS = {
   },
 
   read_book: {
-    est: 60, label: (ctx) => (ctx.arg ? `Study ${ctx.arg[0].toUpperCase()}${ctx.arg.slice(1)}` : 'Read a Book'), anim: 'read', ages: ALL, category: 'fun', autonomous: true,
+    est: 60, anim: 'read', ages: ALL, category: 'fun', autonomous: true,
     variants: () => [null, 'cooking', 'mechanical', 'charisma', 'logic', 'creativity', 'cleaning'],
     ads: (ctx) => (ctx.arg ? { fun: 6 } : { fun: 26 }), bonus: (ctx) => (ctx.arg ? 3 : 0), check: needsWorking,
     plan: (ctx) => {
@@ -371,7 +372,7 @@ export const INTERACTIONS = {
     done: (ctx) => { ctx.nb.stats.books++; },
   },
   listen_music: {
-    est: 45, label: 'Listen to Music', anim: 'idle', ages: ALL, category: 'fun', autonomous: true,
+    est: 45, anim: 'idle', ages: ALL, category: 'fun', autonomous: true,
     ads: (ctx) => ({ fun: 24 * quality(ctx.item, 'fun', 25), comfort: 2 }), check: needsWorking,
     plan: (ctx) => {
       const seat = seatsNear(ctx.world, ctx.nb, centerOf(ctx.obj, ctx.item), 6)[0];
@@ -381,20 +382,20 @@ export const INTERACTIONS = {
     fx: { fun: 0.55 },
   },
   dance: {
-    est: 30, label: 'Dance', anim: 'dance', ages: ALL, category: 'fun', autonomous: true,
+    est: 30, anim: 'dance', ages: ALL, category: 'fun', autonomous: true,
     ads: (ctx) => ({ fun: 34 * quality(ctx.item, 'fun', 25) }), check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 30, anim: 'dance', standOff: 1.5 }],
     fx: { fun: 0.9, energy: -0.12, hygiene: -0.08 }, skill: { name: 'body', rate: 0.4 },
   },
   work_out: {
-    est: 45, label: 'Work Out', anim: 'exercise', ages: BIG, category: 'skill', autonomous: true,
+    est: 45, anim: 'exercise', ages: BIG, category: 'skill', autonomous: true,
     ads: (ctx) => ({ fun: hasTrait(ctx.nb, 'active') ? 18 : 4 }), bonus: () => 4, check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 45, anim: 'exercise', spots: (s, it) => true }],
     fx: { fun: 0.15, energy: -0.22, hygiene: -0.3 }, skill: { name: 'body', rate: 1.1 },
     done: (ctx) => { ctx.nb.stats.workouts++; maybeBreak(ctx.world, ctx.nb, ctx.obj, ctx.item); },
   },
   paint: {
-    est: 90, label: 'Paint', anim: 'paint', ages: ALL, category: 'skill', autonomous: true,
+    est: 90, anim: 'paint', ages: ALL, category: 'skill', autonomous: true,
     ads: () => ({ fun: 18 }), bonus: () => 4, check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 120 - (ctx.obj.state.canvas || 0), anim: 'paint' }],
     fx: { fun: 0.4 }, skill: { name: 'creativity', rate: 1 },
@@ -402,7 +403,7 @@ export const INTERACTIONS = {
     done: (ctx) => finishPainting(ctx),
   },
   play_instrument: {
-    est: 45, label: 'Play Music', anim: 'instrument', ages: ALL, category: 'skill', autonomous: true,
+    est: 45, anim: 'instrument', ages: ALL, category: 'skill', autonomous: true,
     ads: () => ({ fun: 26 }), bonus: () => 3, check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 45, anim: 'instrument', seat: isKind(ctx.item, 'piano') }],
     fx: { fun: 0.6 }, skill: { name: 'creativity', rate: 0.8 },
@@ -413,12 +414,12 @@ export const INTERACTIONS = {
     },
   },
   practice_speech: {
-    est: 30, label: 'Practice a Speech', anim: 'talk', ages: BIG, category: 'skill', autonomous: true,
+    est: 30, anim: 'talk', ages: BIG, category: 'skill', autonomous: true,
     ads: () => ({ fun: 2 }), bonus: () => 4, check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 30, anim: 'talk' }], fx: { fun: -0.05 }, skill: { name: 'charisma', rate: 1 },
   },
   play_chess: {
-    est: 60, label: 'Play Chess', anim: 'think', ages: ALL, category: 'skill', autonomous: true,
+    est: 60, anim: 'think', ages: ALL, category: 'skill', autonomous: true,
     ads: (ctx) => ({ fun: 26, social: chessPartner(ctx) ? 18 : 0 }), bonus: () => 3, check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 60, anim: 'think', seat: true }],
     fx: { fun: 0.5 }, skill: { name: 'logic', rate: 0.9 },
@@ -429,21 +430,21 @@ export const INTERACTIONS = {
     done: (ctx) => { ctx.nb.stats.chess++; },
   },
   play_with_toys: {
-    est: 40, label: 'Play with Toys', anim: 'play', ages: ['child'], category: 'fun', autonomous: true,
+    est: 40, anim: 'play', ages: ['child'], category: 'fun', autonomous: true,
     ads: () => ({ fun: 40 }), check: needsWorking,
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 40, anim: 'play' }], fx: { fun: 1.0 }, skill: { name: 'creativity', rate: 0.4 },
   },
 
   // ------------------------------------------------ chores
   empty_trash: {
-    est: 4, label: 'Take Out the Trash', anim: 'clean', ages: ALL, category: 'chore', autonomous: true,
+    est: 4, anim: 'clean', ages: ALL, category: 'chore', autonomous: true,
     ads: (ctx) => ({ room: (ctx.obj.state.trash || 0) >= O.trashCapacity ? 35 : 4 * (ctx.obj.state.trash || 0) }),
     check: (ctx) => ((ctx.obj.state.trash || 0) > 0 ? null : 'Already empty'),
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 4, anim: 'clean' }], skill: { name: 'cleaning', rate: 0.5 },
     done: (ctx) => { ctx.obj.state.trash = 0; },
   },
   clean: {
-    est: 10, label: (ctx) => (ctx.obj?.item === 'puddle' ? 'Mop Up' : 'Clean'), anim: 'clean', ages: ALL, category: 'chore', autonomous: true, implicit: true,
+    est: 10, anim: 'clean', ages: ALL, category: 'chore', autonomous: true, implicit: true,
     applies: (obj, world) => obj.item === 'puddle' || (obj.state?.dirt || 0) > O.dirtyAt || obj.state?.dishes > 0 || (world && spoiled(world, obj)),
     ads: (ctx) => ({ room: ctx.obj.item === 'puddle' ? 40 : ctx.obj.state.dishes ? 14 * ctx.obj.state.dishes : 24 }),
     check: (ctx) => (INTERACTIONS.clean.applies(ctx.obj, ctx.world) ? null : 'Already clean'),
@@ -457,7 +458,7 @@ export const INTERACTIONS = {
     },
   },
   repair: {
-    est: 45, label: 'Repair', anim: 'fix', ages: BIG, category: 'chore', autonomous: true, implicit: true,
+    est: 45, anim: 'fix', ages: BIG, category: 'chore', autonomous: true, implicit: true,
     applies: (obj) => !!obj.state?.broken && !obj.state?.fire,
     ads: (ctx) => ({ room: 12 }), bonus: (ctx) => (essential(ctx.item) ? 14 : 3) * (ctx.nb.skills.mechanical >= 2 ? 1.3 : 0.8),
     check: (ctx) => (ctx.obj.state?.broken ? null : 'Not broken'),
@@ -468,14 +469,14 @@ export const INTERACTIONS = {
         act.data.zapped = true;
         addMoodlet(ctx.world, ctx.nb, 'shocked');
         addNeed(ctx.nb, 'energy', -10);
-        emit(ctx.world, 'shock', ctx.nb.id, `${fullName(ctx.nb)} got a nasty shock fixing the ${ctx.item.name || ctx.item.id}.`);
+        emit(ctx.world, 'shock', ctx.nb.id, { item: ctx.item.name || ctx.item.id });
         act.abort = 'shocked';
       }
     },
-    done: (ctx) => { ctx.obj.state.broken = false; emit(ctx.world, 'repaired', ctx.nb.id, `${fullName(ctx.nb)} repaired the ${ctx.item.name || ctx.item.id}.`); },
+    done: (ctx) => { ctx.obj.state.broken = false; emit(ctx.world, 'repaired', ctx.nb.id, { obj: ctx.obj.id, item: ctx.item.name || ctx.item.id }); },
   },
   extinguish: {
-    label: 'Put Out the Fire', anim: 'clean', ages: BIG, category: 'chore', autonomous: true, implicit: true, urgent: true,
+    anim: 'clean', ages: BIG, category: 'chore', autonomous: true, implicit: true, urgent: true,
     applies: (obj) => !!obj.state?.fire,
     bonus: () => 400,
     check: (ctx) => (ctx.obj.state?.fire ? null : 'No fire'),
@@ -486,13 +487,13 @@ export const INTERACTIONS = {
       ctx.obj.state.broken = true;
       ctx.obj.state.dirt = 100;
       ctx.nb.stats.fires++;
-      emit(ctx.world, 'fire_out', ctx.nb.id, `${fullName(ctx.nb)} put out the fire!`, { obj: ctx.obj.id });
+      emit(ctx.world, 'fire_out', ctx.nb.id, { obj: ctx.obj.id });
     },
   },
 
   // ------------------------------------------------ babies and kids
   put_baby_to_sleep: {
-    label: 'Put Baby to Sleep', anim: 'idle', ages: BIG, category: 'care', autonomous: true,
+    anim: 'idle', ages: BIG, category: 'care', autonomous: true,
     ads: (ctx) => { const b = babyIn(ctx); return b ? { energy: 0, care: (100 - b.needs.energy) * 0.7 } : {}; },
     check: (ctx) => { const b = babyIn(ctx); return !b ? 'No baby here' : b.action?.sleeping ? 'Already asleep' : b.needs.energy > 80 ? 'Not sleepy' : null; },
     plan: (ctx) => [{ obj: ctx.obj.id, dur: 5, anim: 'idle', spots: standSpot }],
@@ -502,7 +503,7 @@ export const INTERACTIONS = {
   change_diaper: careDef('Change', 'hygiene', 5, 16, 'clean'),
   play_with_baby: careDef('Play with', 'fun', 15, 4.5, 'play', { social: 3 }),
   do_homework: {
-    est: 45, label: 'Do Homework', anim: 'read', ages: ['child', 'teen'], category: 'skill', autonomous: true, on: 'self',
+    est: 45, anim: 'read', ages: ['child', 'teen'], category: 'skill', autonomous: true, on: 'self',
     bonus: (ctx) => (hourOf(ctx.world.t) >= 15 ? 16 : 6), ads: () => ({ fun: -4 }),
     check: (ctx) => (!ctx.nb.school ? 'No school' : !ctx.nb.school.homework ? 'No homework' : ctx.nb.school.homeworkDone ? 'Already done' : null),
     plan: (ctx) => {
@@ -516,7 +517,7 @@ export const INTERACTIONS = {
 
   // ------------------------------------------------ phone (target self)
   call_friend: {
-    est: 20, label: (ctx) => `Call ${ctx.world.neighbors[ctx.arg] ? fullName(ctx.world.neighbors[ctx.arg]) : 'a Friend'}`, anim: 'phone', ages: ALL, category: 'phone', on: 'self', autonomous: true,
+    est: 20, anim: 'phone', ages: ALL, category: 'phone', on: 'self', autonomous: true,
     variants: (ctx) => callable(ctx).slice(0, 8).map((r) => r.other),
     ads: () => ({ social: 26 }),
     check: (ctx) => (!ctx.arg && !callable(ctx).length ? 'Knows nobody to call' : ctx.arg && ctx.world.neighbors[ctx.arg]?.deceased ? 'Gone' : null),
@@ -529,7 +530,7 @@ export const INTERACTIONS = {
     },
   },
   order_pizza: {
-    est: 55, label: 'Order Pizza', anim: 'phone', ages: BIG, category: 'phone', on: 'self', autonomous: true,
+    est: 55, anim: 'phone', ages: BIG, category: 'phone', on: 'self', autonomous: true,
     ads: () => ({ hunger: 30 }),
     bonus: (ctx) => (foodWaiting(ctx) ? -100 : -4),
     check: (ctx) => (ctx.world.pending.some((p) => p.kind === 'pizza' && p.lot === ctx.nb.at) ? 'Pizza is on its way' : (ctx.world.households[ctx.nb.household]?.funds ?? 0) < C.pizzaCost ? 'Can not afford it' : null),
@@ -537,11 +538,11 @@ export const INTERACTIONS = {
     done: (ctx) => {
       if (!spend(ctx.world, ctx.nb.household, C.pizzaCost)) return;
       ctx.world.pending.push({ at: ctx.world.t + C.pizzaArrivesIn, kind: 'pizza', lot: ctx.nb.at, by: ctx.nb.id });
-      emit(ctx.world, 'pizza', ctx.nb.id, `${fullName(ctx.nb)} ordered a pizza. It will arrive in about ${C.pizzaArrivesIn} minutes.`);
+      emit(ctx.world, 'pizza', ctx.nb.id, { minutes: C.pizzaArrivesIn }, 'pizza_ordered');
     },
   },
   invite_over: {
-    est: 5, label: (ctx) => `Invite ${ctx.world.neighbors[ctx.arg] ? fullName(ctx.world.neighbors[ctx.arg]) : 'a Friend'} Over`, anim: 'phone', ages: BIG, category: 'phone', on: 'self', autonomous: true,
+    est: 5, anim: 'phone', ages: BIG, category: 'phone', on: 'self', autonomous: true,
     variants: (ctx) => callable(ctx).filter((r) => canVisit(ctx.world, r.other)).slice(0, 8).map((r) => r.other),
     ads: () => ({ social: 30 }), bonus: () => -2,
     check: (ctx) => (ctx.nb.at !== ctx.nb.lot ? 'Only from home' : !ctx.arg && !callable(ctx).some((r) => canVisit(ctx.world, r.other)) ? 'Nobody free to invite' : ctx.arg && !canVisit(ctx.world, ctx.arg) ? 'Busy right now' : null),
@@ -551,7 +552,7 @@ export const INTERACTIONS = {
     done: (ctx) => scheduleVisit(ctx.world, ctx.arg, ctx.nb.at, { inviter: ctx.nb.id }),
   },
   pay_bills: {
-    noRefuse: true, label: 'Pay the Bills', anim: 'phone', ages: GROWN, category: 'chore', on: 'self', autonomous: true,
+    noRefuse: true, anim: 'phone', ages: GROWN, category: 'chore', on: 'self', autonomous: true,
     bonus: (ctx) => { const hh = ctx.world.households[ctx.nb.household]; return hh?.bills > 0 ? (ctx.world.t > (hh.billsDue ?? Infinity) - 720 ? 30 : 6) : -100; },
     check: (ctx) => {
       const hh = ctx.world.households[ctx.nb.household];
@@ -561,46 +562,46 @@ export const INTERACTIONS = {
     done: (ctx) => payBills(ctx.world, ctx.nb),
   },
   call_repair: {
-    label: 'Call a Repair Service', anim: 'phone', ages: GROWN, category: 'phone', on: 'self', autonomous: true,
+    anim: 'phone', ages: GROWN, category: 'phone', on: 'self', autonomous: true,
     bonus: (ctx) => (ctx.nb.skills.mechanical < 2 && brokenOn(ctx).some((b) => essential(b.item)) ? 10 : -100),
     check: (ctx) => (!brokenOn(ctx).length ? 'Nothing is broken' : ctx.world.pending.some((p) => p.kind === 'repair' && p.lot === ctx.nb.at) ? 'Already on the way' : (ctx.world.households[ctx.nb.household]?.funds ?? 0) < O.repairCost ? 'Can not afford it' : null),
     plan: () => [{ here: true, dur: 4, anim: 'phone' }],
     done: (ctx) => {
       if (!spend(ctx.world, ctx.nb.household, O.repairCost)) return;
       ctx.world.pending.push({ at: ctx.world.t + O.repairServiceMinutes, kind: 'repair', lot: ctx.nb.at, by: ctx.nb.id });
-      emit(ctx.world, 'repair', ctx.nb.id, `A repair service is on the way ($${O.repairCost}).`);
+      emit(ctx.world, 'repair', ctx.nb.id, { cost: O.repairCost }, 'repair_called');
     },
   },
   quit_job: {
-    label: 'Quit Job', anim: 'phone', ages: GROWN, category: 'phone', on: 'self', player: true,
+    anim: 'phone', ages: GROWN, category: 'phone', on: 'self', player: true,
     check: (ctx) => (!ctx.nb.career ? 'No job' : null), plan: () => [{ here: true, dur: 3, anim: 'phone' }],
     done: (ctx) => quitCareer(ctx.world, ctx.nb.id),
   },
 
   // ------------------------------------------------ movement and internal
   go_here: {
-    label: 'Go Here', anim: 'walk', ages: ALL, category: 'move', on: 'ground', player: true,
+    anim: 'walk', ages: ALL, category: 'move', on: 'ground', player: true,
     plan: (ctx) => [{ pt: { x: ctx.target.x, z: ctx.target.z }, dur: 0, anim: 'idle' }],
   },
-  idle: { label: 'Idle', hidden: true, anim: 'idle', plan: (ctx) => [{ here: true, dur: ctx.order.dur || 5, anim: ctx.order.anim || 'idle' }] },
+  idle: { hidden: true, anim: 'idle', plan: (ctx) => [{ here: true, dur: ctx.order.dur || 5, anim: ctx.order.anim || 'idle' }] },
   wander: {
-    label: 'Wander', hidden: true, anim: 'walk',
+    hidden: true, anim: 'walk',
     plan: (ctx) => [{ pt: ctx.order.pt, dur: ctx.order.dur || 4, anim: ctx.order.anim || 'idle' }],
   },
-  panic: { label: 'Panic', hidden: true, anim: 'cry', plan: (ctx) => [{ pt: ctx.order.pt || ctx.nb.pos, dur: 6, anim: 'cry', run: true }] },
+  panic: { hidden: true, anim: 'cry', plan: (ctx) => [{ pt: ctx.order.pt || ctx.nb.pos, dur: 6, anim: 'cry', run: true }] },
   pass_out: {
-    label: 'Passed Out', hidden: true, anim: 'sleep',
+    hidden: true, anim: 'sleep',
     plan: () => [{ here: true, dur: SIM.failure.passOutMinutes, anim: 'sleep', sleeping: true }],
     fx: { energy: SIM.failure.passOutEnergyPerMinute }, uninterruptible: true,
   },
-  respond: { label: 'Talking', hidden: true, anim: 'talk', plan: (ctx) => [{ here: true, dur: ctx.order.dur || 5, anim: ctx.order.anim || 'talk' }] },
+  respond: { hidden: true, anim: 'talk', plan: (ctx) => [{ here: true, dur: ctx.order.dur || 5, anim: ctx.order.anim || 'talk' }] },
   leave_lot: {
-    label: 'Leave', hidden: true, anim: 'walk', uninterruptible: true,
+    hidden: true, anim: 'walk', uninterruptible: true,
     plan: (ctx) => [{ pt: ctx.order.pt, dur: 0, anim: 'walk', run: !!ctx.order.run }],
     done: (ctx) => leftLot(ctx.world, ctx.nb, ctx.order.then),
   },
-  baby_sleep: { label: 'Sleeping', hidden: true, anim: 'sleep', plan: () => [{ here: true, dur: 10 * 60, anim: 'sleep', sleeping: true }], fx: { energy: 0.3 }, until: (ctx) => ctx.nb.needs.energy >= 98 },
-  baby_cry: { label: 'Crying', hidden: true, anim: 'cry', plan: () => [{ here: true, dur: 20, anim: 'cry' }] },
+  baby_sleep: { hidden: true, anim: 'sleep', plan: () => [{ here: true, dur: 10 * 60, anim: 'sleep', sleeping: true }], fx: { energy: 0.3 }, until: (ctx) => ctx.nb.needs.energy >= 98 },
+  baby_cry: { hidden: true, anim: 'cry', plan: () => [{ here: true, dur: 20, anim: 'cry' }] },
 };
 
 // social interactions: one entry per canonical social id, defined in socials.js
@@ -612,7 +613,7 @@ for (const [id, def] of Object.entries(INTERACTIONS)) def.id = id;
 
 function careDef(verb, need, dur, perMin, anim, extra = {}) {
   return {
-    label: (ctx) => `${verb} ${ctx.other ? ctx.other.first : 'Baby'}`, anim, ages: BIG, category: 'care', on: 'neighbor', autonomous: true,
+    anim, ages: BIG, category: 'care', on: 'neighbor', autonomous: true,
     applies: (other) => other.age === 'baby',
     ads: (ctx) => ({ care: ctx.other ? (100 - ctx.other.needs[need]) * 0.75 : 0 }),
     check: (ctx) => (!ctx.other || ctx.other.age !== 'baby' ? 'Only for babies' : ctx.other.action?.sleeping ? 'Sleeping' : ctx.other.needs[need] > 92 ? 'Does not need it' : null),
@@ -700,7 +701,7 @@ function cookTick(ctx, act, m) {
 export function startFire(world, nb, obj) {
   obj.state.fire = { since: world.t, by: nb?.id || null };
   const item = itemOf(world, obj);
-  emit(world, 'fire', nb?.id, `Fire! The ${item?.name || 'stove'} is burning!`, { obj: obj.id, lot: obj.lot });
+  emit(world, 'fire', nb?.id, { obj: obj.id, lot: obj.lot, item: item?.name || item?.id });
   if (nb?.action) nb.action.abort = 'fire';
   for (const o of presentOn(world, obj.lot)) {
     if (dist(o.pos, centerOf(obj, item)) < 9) addMoodlet(world, o, 'scared');
@@ -715,17 +716,17 @@ function serveMeal(ctx, act) {
   if (!at || at.state.fire) return;
   const skill = nb.skills.cooking;
   let q = (act.data.cold ? 0.42 : 0.45) + skill * 0.05 + traitFlag(nb, 'qualityBonus', 0) + (rand(world) - 0.5) * 0.2;
-  if (!act.data.cold && skill < 2 && chance(world, 0.18 * (2 - skill) / 2)) { q = 0.25; emit(world, 'burnt', nb.id, `${fullName(nb)} burnt the food. Oops.`); }
+  if (!act.data.cold && skill < 2 && chance(world, 0.18 * (2 - skill) / 2)) { q = 0.25; emit(world, 'burnt', nb.id); }
   q = clamp(q, 0.2, 1);
   // put it on a free nearby counter (or where it was made)
   const surface = nearest(world, nb, (o, it) => (isKind(it, 'counter') || isKind(it, 'dining_table')) && !o.state.meal, { from: centerOf(at, itemOf(world, at)), maxDist: 4 })?.obj || at;
-  const name = pick(world, act.data.cold ? ['Garden Salad', 'Fruit Bowl', 'Cold Noodles'] : ['Pasta', 'Stir Fry', 'Stew', 'Tacos', 'Curry', 'Roast Vegetables', 'Pancakes']);
+  const name = pick(world, act.data.cold ? meals().cold : meals().hot);
   surface.state.meal = { servings: act.data.servings || 2, quality: q, t: world.t, by: nb.id, name };
   if (st.stove) dirty(at, O.dirtPerUse.appliances);
   addTrash(world, nb);
   nb.stats.meals++;
   noteDeed(world, nb, { type: 'do', id: 'cook_meal' });
-  emit(world, 'meal', nb.id, `${fullName(nb)} made ${name} (${act.data.servings || 2} servings).`, { obj: surface.id, quality: q });
+  emit(world, 'meal', nb.id, { obj: surface.id, quality: q, meal: name, servings: act.data.servings || 2 });
   if (nb.needs.hunger < 85) chainOrder(world, nb, 'grab_plate', { kind: 'object', id: surface.id }, act.by);
 }
 
@@ -752,7 +753,7 @@ function finishPainting(ctx) {
   nb.stats.paintings++;
   addMoodlet(world, nb, 'sold_painting');
   noteDeed(world, nb, { type: 'earn', amount: value });
-  emit(world, 'painting', nb.id, `${fullName(nb)} finished a painting and sold it for $${value}.`, { amount: value });
+  emit(world, 'painting', nb.id, { amount: value });
 }
 
 function payOut(ctx, act) {
@@ -760,7 +761,7 @@ function payOut(ctx, act) {
   if (pay > 0) {
     earn(ctx.world, ctx.nb.household, pay, ctx.nb.id);
     noteDeed(ctx.world, ctx.nb, { type: 'earn', amount: pay });
-    emit(ctx.world, 'pay', ctx.nb.id, `${fullName(ctx.nb)} earned $${pay} working from home.`, { amount: pay });
+    emit(ctx.world, 'pay', ctx.nb.id, { amount: pay, home: true }, 'pay_home');
   }
   act.data.pay = 0;
 }
@@ -769,7 +770,7 @@ export function payBills(world, nb) {
   const hh = world.households[nb.household];
   if (!hh?.bills || hh.funds < hh.bills) return false;
   hh.funds -= hh.bills;
-  emit(world, 'bills_paid', nb.id, `${fullName(nb)} paid the bills ($${hh.bills}).`, { amount: hh.bills });
+  emit(world, 'bills_paid', nb.id, { amount: hh.bills });
   hh.bills = 0; hh.billsDue = null; hh.billsSince = null;
   return true;
 }
@@ -812,5 +813,18 @@ function pickCareerFor(ctx) {
 }
 
 export function defOf(id) { return INTERACTIONS[id] || null; }
-export function labelOf(def, ctx) { return typeof def.label === 'function' ? def.label(ctx) : def.label; }
+// labels come from the text table (src/content/texts.js); socials carry their own content label
+export function labelOf(def, ctx) {
+  if (def.label != null) return typeof def.label === 'function' ? def.label(ctx) : def.label;
+  return actionLabel(def.id, labelParams(ctx));
+}
+function labelParams(ctx) {
+  const n = ctx.arg != null ? ctx.world.neighbors[ctx.arg] : null;
+  return {
+    meal: ctx.obj?.state?.meal?.name, puddle: ctx.obj?.item === 'puddle', first: ctx.other?.first,
+    name: n ? fullName(n) : null, track: ctx.base === 'find_job' && ctx.arg ? CAREERS[ctx.arg]?.label : null,
+    skill: ctx.base === 'read_book' ? ctx.arg : null, skillLabel: ctx.base === 'read_book' && ctx.arg ? skillText(ctx.arg) : null,
+    then: ctx.order?.then,
+  };
+}
 export { SOCIALS, getRel, membersOf, freeSpots, addObject, nearestOpen };

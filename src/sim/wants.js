@@ -78,7 +78,7 @@ export function noteDeed(world, nb, deed) {
   for (const w of done) {
     nb.points += w.points;
     addMoodlet(world, nb, 'want_fulfilled');
-    emit(world, 'want', nb.id, `${fullName(nb)}: "${w.text}" done! +${w.points} points`, { points: w.points });
+    emit(world, 'want', nb.id, { points: w.points, text: w.text });
   }
   nb.wantRefillAt = world.t + SIM.wants.refillAfter;
 }
@@ -107,14 +107,14 @@ export function checkAspiration(world, nb) {
     nb.milestones.push(i);
     nb.points += m.points;
     addMoodlet(world, nb, 'milestone');
-    emit(world, 'milestone', nb.id, `${fullName(nb)} reached a life milestone: ${m.text}. +${m.points} points`, { points: m.points });
+    emit(world, 'milestone', nb.id, { points: m.points, text: m.text });
   });
   const wish = asp.wishes.find((w) => w.id === nb.lifetimeWish);
   if (wish && !nb.wishDone && goalMet(world, nb, wish.goal)) {
     nb.wishDone = true;
     nb.points += 5000;
     addMoodlet(world, nb, 'lifetime_wish');
-    emit(world, 'wish', nb.id, `${fullName(nb)} achieved a lifetime wish: ${wish.text}!`, { points: 5000 });
+    emit(world, 'wish', nb.id, { points: 5000, text: wish.text });
   }
 }
 
@@ -142,6 +142,6 @@ export function buyReward(world, nid, rid) {
   if (r.perk) nb.perks.push(rid);
   if (r.gift?.funds) earn(world, nb.household, r.gift.funds, null);
   if (r.gift?.moodlet) addMoodlet(world, nb, r.gift.moodlet);
-  emit(world, 'reward', nid, `${fullName(nb)} got ${r.label}.`);
+  emit(world, 'reward', nid, { reward: r.id || null, label: r.label });
   return { ok: true };
 }

@@ -110,10 +110,10 @@ export function chooseAction(world, nb) {
 // every option free will sees right now, scored: [{ s, order, key }] (also handy for a debug overlay)
 export function scoreOptions(world, nid) {
   const nb = world.neighbors[nid];
-  const saved = world.rng;
+  const saved = world.rng.s;
   const out = candidates(world, nb, objectsOn(world, nb.at)).sort((a, b) => b.s - a.s)
     .map((c) => ({ id: c.order.id, target: c.order.target, score: Math.round(c.s * 10) / 10 }));
-  world.rng = saved; // looking must not change the future
+  world.rng.s = saved; // looking must not change the future
   return out;
 }
 

@@ -115,7 +115,7 @@ export function adjustRel(world, a, b, { friendship = 0, romance = 0 } = {}) {
     if (after.includes(label) && !before.includes(label) && !before.some((l) => tierRank(l) > tierRank(label))) {
       const sameHome = A.household === B.household;
       if (!sameHome) {
-        emit(world, 'friend', a, `${fullName(A)} and ${fullName(B)} are now ${label === 'friend' ? 'friends' : label + 's'}.`, { with: b, label });
+        emit(world, 'friend', a, { with: b, label });
       }
       if (label === 'friend' && !sameHome) {
         for (const x of [A, B]) { addMoodlet(world, x, 'new_friend'); x.stats.friendsMade++; noteDeed(world, x, { type: 'new_friend' }); }
@@ -124,10 +124,10 @@ export function adjustRel(world, a, b, { friendship = 0, romance = 0 } = {}) {
     }
   }
   if (after.includes('enemy') && !before.includes('enemy')) {
-    emit(world, 'enemy', a, `${fullName(A)} and ${fullName(B)} can not stand each other.`, { with: b });
+    emit(world, 'enemy', a, { with: b });
   }
   if (after.includes('romantic interest') && !before.includes('romantic interest')) {
-    emit(world, 'romance', a, `${fullName(A)} and ${fullName(B)} have a crush on each other.`, { with: b });
+    emit(world, 'romance', a, { with: b });
   }
   return r;
 }

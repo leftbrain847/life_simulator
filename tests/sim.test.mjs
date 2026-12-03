@@ -58,8 +58,29 @@ test('save/load round-trips and replays identically', async () => {
   assert.equal(save(copy), s);
   step(world, 720); step(copy, 720);
   assert.equal(save(copy), save(world));
-  assert.equal(JSON.parse(s).version, 1);
+  assert.equal(JSON.parse(s).version, 2);
   assert.throws(() => load('{"nope":1}'), /save/);
+  // a version 1 save kept the rng as a bare number: it loads and replays the same stream
+  const v1 = JSON.parse(save(world));
+  v1.version = 1; v1.rng = v1.rng.s;
+  const old = load(JSON.stringify(v1));
+  step(old, 120); step(world, 120);
+  assert.equal(save(old), save(world));
+});
+
+test('events carry plain parameters; the words come from the text table', async () => {
+  const { world, who } = await fixtureWorld({ seed: 5, autonomy: false });
+  const { emit } = await import('../src/sim/world.js');
+  const { setTexts } = await import('../src/sim/text.js');
+  const leo = who('Leo');
+  const ev = emit(world, 'promotion', leo.id, { level: 2, title: 'Junior Dev', pay: 30, bonus: 240 });
+  assert.equal(ev.title, 'Junior Dev');
+  assert.match(ev.text, /Leo .* was promoted to Junior Dev! Now \$30\/hour, plus a \$240 bonus\./);
+  assert.equal(emit(world, 'unknown_kind', leo.id, {}).text, 'unknown_kind');
+  setTexts({ EVENT_TEXT: { promotion: (p, h) => `${h.first(p.who)} -> ${p.title}` } });
+  try {
+    assert.equal(emit(world, 'promotion', leo.id, { title: 'Lead' }).text, 'Leo -> Lead');
+  } finally { setTexts({}); }
 });
 
 test('needs decay over time and the UI helpers read them', async () => {

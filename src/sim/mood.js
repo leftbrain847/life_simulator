@@ -1,4 +1,5 @@
 // Mood = needs + moodlets + personality. Moodlets are timed buffs/debuffs with text.
+import { moodText } from './text.js';
 import { SIM, NEEDS } from './config.js';
 import { clamp } from './util.js';
 import { MOODLETS } from '../content/moodlets.js';
@@ -78,7 +79,7 @@ export function moodOf(world, nid) {
   if (!nb) return null;
   const l = moodLabel(nb.mood);
   return {
-    value: nb.mood, id: l.id, label: l.label,
+    value: nb.mood, id: l.id, label: moodText(l.id),
     moodlets: nb.moodlets.map((m) => ({
       id: m.id, label: MOODLETS[m.id]?.label || m.id, text: MOODLETS[m.id]?.text || '', amount: m.amount,
       minutesLeft: MOODLETS[m.id]?.minutes ? Math.max(0, Math.round(m.until - world.t)) : null, good: m.amount >= 0,

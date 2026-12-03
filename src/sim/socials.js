@@ -1,5 +1,6 @@
 // Social interactions between neighbors: availability, acceptance, outcomes, and the big life steps
 // (partner, engaged, married, moving in, trying for a baby).
+import { actionLabel } from './text.js';
 import { SIM } from './config.js';
 import { SOCIALS } from '../content/socials.js';
 import { TRAITS } from '../content/traits.js';
@@ -149,7 +150,7 @@ function socialArrive(ctx, act, s, id) {
   }
   const reply = act.data.accepted ? s.reply : (s.category === 'romantic' || s.category === 'special' ? 'wave' : 'argue');
   other.action = {
-    uid: world.nextId++, id: 'respond', base: 'respond', arg: null, target: { kind: 'neighbor', id: nb.id }, by: 'auto', label: `Talking with ${nb.first}`,
+    uid: world.nextId++, id: 'respond', base: 'respond', arg: null, target: { kind: 'neighbor', id: nb.id }, by: 'auto', label: actionLabel('respond', { first: nb.first }),
     stages: [{ here: true, dur: st.dur + 0.5, anim: reply, goal: { ...other.pos } }], stage: 0, main: 0, phase: 'do', anim: reply,
     elapsed: 0, data: {}, started: world.t, doSince: world.t, partner: nb.id, sleeping: false, decayMul: null, repaths: 0,
   };
@@ -178,7 +179,7 @@ function socialDone(ctx, act, s, id) {
     if (M.actorReject) addMoodlet(world, nb, M.actorReject);
     if (M.targetReject) addMoodlet(world, other, M.targetReject);
     if (s.category === 'romantic' || s.category === 'special') {
-      emit(world, 'rejected', nb.id, `${other.first} turned down ${nb.first}'s ${s.label.toLowerCase()}.`, { with: other.id, social: id });
+      emit(world, 'rejected', nb.id, { with: other.id, social: s.label, id });
     }
   }
   if (firstMeet) for (const x of [nb, other]) noteDeed(world, x, { type: 'meet' });
@@ -196,31 +197,31 @@ function lifeSteps(world, nb, other, id) {
     if (!hasFlag(r, 'kissed')) {
       setFlag(r, 'kissed');
       addMoodlet(world, nb, 'first_kiss'); addMoodlet(world, other, 'first_kiss');
-      emit(world, 'kiss', nb.id, `${nb.first} and ${other.first} shared their first kiss.`, { with: other.id });
+      emit(world, 'kiss', nb.id, { with: other.id });
     }
   }
   if ((id === 'kiss' || id === 'flirt') && !hasFlag(r, 'partner') && r.romance >= S.partnerAt.romance && r.friendship >= S.partnerAt.friendship) {
     const pa = partnerOf(world, nb.id), pb = partnerOf(world, other.id);
     if (!pa && !pb) {
       setFlag(r, 'partner');
-      emit(world, 'partner', nb.id, `${fullName(nb)} and ${fullName(other)} are now a couple!`, { with: other.id });
+      emit(world, 'partner', nb.id, { with: other.id });
       noteDeed(world, nb, { type: 'rel', label: 'partner' }); noteDeed(world, other, { type: 'rel', label: 'partner' });
     }
   }
   if (id === 'propose') {
     setFlag(r, 'engaged');
-    emit(world, 'engaged', nb.id, `${fullName(nb)} proposed to ${fullName(other)}, who said yes! They are engaged.`, { with: other.id });
+    emit(world, 'engaged', nb.id, { with: other.id });
     noteDeed(world, nb, { type: 'rel', label: 'engaged' }); noteDeed(world, other, { type: 'rel', label: 'engaged' });
   }
   if (id === 'get_married') {
     setFlag(r, 'engaged', false); setFlag(r, 'married');
-    emit(world, 'married', nb.id, `${fullName(nb)} and ${fullName(other)} got married!`, { with: other.id });
+    emit(world, 'married', nb.id, { with: other.id });
     noteDeed(world, nb, { type: 'rel', label: 'married' }); noteDeed(world, other, { type: 'rel', label: 'married' });
   }
   if (id === 'ask_to_move_in') moveIn(world, other.id, nb.household);
   if (id === 'try_for_baby') {
     if (chance(world, SIM.family.pregnancyChance)) conceive(world, nb, other);
-    else emit(world, 'try_baby', nb.id, `${nb.first} and ${other.first} tried for a baby. Maybe next time.`, { with: other.id });
+    else emit(world, 'try_baby', nb.id, { with: other.id });
   }
   if (id === 'say_goodbye' && other.visit) sendHome(world, other);
 }
@@ -233,7 +234,7 @@ function jealousy(world, nb, other) {
     if (!P || P.at !== a.at || dist(P.pos, a.pos) > 10) continue;
     adjustRel(world, P.id, a.id, { friendship: -15, romance: -20 });
     addMoodlet(world, P, 'angry');
-    emit(world, 'jealous', P.id, `${P.first} saw ${a.first} getting romantic with ${b.first} and is furious!`, { with: a.id });
+    emit(world, 'jealous', P.id, { with: a.id, third: b.id });
   }
 }
 

@@ -12,7 +12,7 @@ export function scheduleVisit(world, nid, lotId, { inviter = null, stay = SIM.vi
   if (!nid || !world.neighbors[nid]) return false;
   world.pending.push({ at: world.t + SIM.visitors.inviteArrivesIn, kind: 'visit', who: nid, lot: lotId, stay, inviter });
   const nb = world.neighbors[nid];
-  if (inviter) emit(world, 'invite', inviter, `${fullName(nb)} is coming over.`, { with: nid });
+  if (inviter) emit(world, 'invite', inviter, { with: nid });
   return true;
 }
 
@@ -30,7 +30,7 @@ export function arrive(world, nid, lotId, stay, inviter = null) {
   const lot = world.lots[lotId];
   const inside = nearestOpen(world, lotId, 0, { x: lot.w / 2, z: lot.d / 2 + 1 });
   nb.queue.push(makeOrder(world, nb, 'wander', { kind: 'self' }, 'auto', { pt: inside, dur: 2, anim: 'wave' }));
-  emit(world, 'visitor', nid, inviter ? `${fullName(nb)} came over.` : `${fullName(nb)} is walking by.`, { lot: lotId });
+  emit(world, 'visitor', nid, { lot: lotId, invited: !!inviter });
   return true;
 }
 
@@ -39,7 +39,6 @@ export function sendHome(world, nb, run = false) {
   nb.visit.leaving = true;
   if (nb.action) endAction(world, nb, 'leaving');
   nb.queue = [makeOrder(world, nb, 'leave_lot', { kind: 'self' }, 'auto', { pt: lotEntry(world, nb.at), then: 'home', run })];
-  nb.queue[0].label = 'Go Home';
 }
 
 // leave_lot finished: work/school -> away; guests -> gone home
@@ -62,7 +61,7 @@ export function visitorTick(world, nb) {
   if (!nb.visit || nb.visit.leaving) return;
   const tired = nb.needs.energy < 15 || nb.needs.hunger < 12 || nb.needs.bladder < 8;
   if (world.t >= nb.visit.until || tired) {
-    emit(world, 'visitor_leaves', nb.id, `${fullName(nb)} is heading home.`);
+    emit(world, 'visitor_leaves', nb.id);
     sendHome(world, nb);
   }
 }
