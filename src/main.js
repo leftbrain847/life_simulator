@@ -10,6 +10,7 @@ import { coachState } from './app/coach.js';
 import { createSaves, memoryStorage, loadSettings, saveSettings } from './app/saves.js';
 import { newGame, planOf, moveInNew, onLot, objectsOn, spend, refund, saveMeta, addObjectTo, syncLotObjects } from './app/game.js';
 import { createSound } from './app/sound.js';
+import { lotPathfinder } from './app/nav.js';
 import { createView } from './render/index.js';
 import { keyStep } from './render/camera.js';
 import { showTitle, pickSlot } from './ui/title.js';
@@ -41,6 +42,8 @@ console.info(`Neighborhood ${BUILD} · modules:`, M.using);
 // ------------------------------------------------------------------ game state
 const G = { world: null, app: null, view: null, hud: null, selected: null, mode: 'live', modeHandle: null, lastSpeed: 1, screen: null, pie: null, running: false, seen: new WeakSet(), prev: {}, alpha: 1, keys: new Set(), autosaveAt: 0, hidden: false };
 // one clock step per sim tick, so figures are drawn between ticks (the sim's own nb.prev is not reset while standing)
+// the sim walks on the lot model's walk grid when there is one (walls, doors, furniture, diagonals)
+const pathfinder = typeof M.lotApi.createNav === 'function' ? lotPathfinder(M.lotApi, M.sim) : null;
 const clock = createClock({ stepMinutes: M.sim.SIM?.tickMinutes || CONFIG.time.stepMinutes });
 
 function closeScreen() { G.screen?.close?.(); G.screen = null; }
@@ -50,7 +53,7 @@ function toTitle() {
   stopLive(); closeScreen(); stage.classList.add('nb-hidden');
   G.screen = showTitle(overlay, {
     saves, build: BUILD,
-    onNew: () => { sound.click('open'); const g = newGame({ sim: M.sim, lotApi: M.lotApi, catalog: M.catalogById }); G.world = g.world; G.app = g.app; toHood(); },
+    onNew: () => { sound.click('open'); const g = newGame({ sim: M.sim, lotApi: M.lotApi, catalog: M.catalogById, pathfinder }); G.world = g.world; G.app = g.app; toHood(); },
     onContinue: (slot) => loadSlot(slot),
     onLoad: (slot) => loadSlot(slot),
   });
@@ -169,9 +172,10 @@ function setMode(m) {
   const h = G.modeHandle; G.modeHandle = null; h?.close?.(); G.pie?.close(); G.pie = null;
   if (G.mode === 'live' && m !== 'live') { G.speedBeforeMode = G.world.speed; G.world.speed = 0; }
   G.mode = m;
-  if (m === 'live') { G.world.speed = G.speedBeforeMode || G.lastSpeed || 1; G.hud.refresh(); return; }
+  if (m === 'live') { G.view.picking = true; G.world.speed = G.speedBeforeMode || G.lastSpeed || 1; G.hud.refresh(); return; }
   if (m === 'buy') coach('buy');
   const ctx = modeCtx();
+  G.view.picking = m !== 'build'; // build mode owns taps on the canvas
   try { G.modeHandle = (m === 'buy' ? M.buyMode.openBuyMode : M.buildMode.openBuildMode)(ctx); } catch (err) { console.error(m, err); flash(`${pretty(m)} mode failed to open.`); G.mode = 'live'; }
   if (m === 'build' && G.view.walls === 'up') G.view.setWalls('cutaway');
   G.hud.refresh();
@@ -189,17 +193,20 @@ function modeCtx() {
   return {
     host: G.hud.modeHost, canvas: G.view.canvas, view: G.view, world: w, sim: M.sim, lotApi: M.lotApi, catalog: M.catalog, catalogById: M.catalogById,
     lotId: a.lot, get lot() { return w.lots[a.lot]; }, household: w.households[a.household], device,
-    level: G.view.level, levelHeight: CONFIG.lot.wallHeight,
+    level: G.view.level, levelHeight: M.levelHeight || CONFIG.lot.wallHeight, lotView: G.view.lotView,
     objects,
     onObjectsChanged: (arr) => { syncLotObjects(w, M.sim, a.lot, arr); redraw(); },
     canPlace: M.using.lot === 'real' && M.lotApi.canPlace ? (item, x, z, rot, level = 0) => M.lotApi.canPlace(w.lots[a.lot], objectsOn(w, a.lot), item, x, z, rot, level) : undefined,
     funds: () => w.households[a.household].funds,
-    spend: (amount, what) => { const ok = spend(w, a.household, amount); if (!ok) flash(`Not enough money${what ? ' for ' + what : ''}.`); else sound.click('money'); G.hud?.refresh(); return ok; },
+    // spend(n): false (nothing spent) when the household can't afford it; build mode refunds with a negative n
+    spend: (amount, what) => { if (amount < 0) { refund(w, a.household, -amount); G.hud?.refresh(); return true; } const ok = spend(w, a.household, amount); if (!ok) flash(`Not enough money${what ? ' for ' + what : ''}.`); else sound.click('money'); G.hud?.refresh(); return ok; },
     refund: (amount) => { refund(w, a.household, amount); G.hud?.refresh(); },
     addObject: (obj) => { const id = addObjectTo(w, M.sim, { ...obj, lot: a.lot }); redraw(); return id; },
     removeObject: (id) => { if (typeof M.sim.removeObject === 'function') M.sim.removeObject(w, id); else delete w.objects[id]; redraw(); },
     moveObject: (id, x, z, rot, level) => { const o = w.objects[id]; if (!o) return; if (M.sim.moveObject) M.sim.moveObject(w, id, { x, z, rot, level }); else Object.assign(o, { x, z, rot: rot ?? o.rot, level: level ?? o.level }); redraw(); },
     setLot: (lot) => { w.lots[a.lot] = lot; M.sim.touchLot?.(w, a.lot); G.view.setLot(lot, objectsOn(w, a.lot)); },
+    // build mode edits the lot (it rebuilds the lot view itself): keep the world's copy and the sim's caches current
+    onLotChanged: (lot) => { w.lots[a.lot] = lot; M.sim.touchLot?.(w, a.lot); G.view.lotChanged?.(lot); G.hud?.refresh(); },
     refresh: () => G.view.refreshLot(),
     notify: (text, kind = 'info') => G.hud.toast({ text, kind }),
     close: () => setMode('live'),
@@ -279,7 +286,7 @@ function saveTo(slot, quiet = false) {
 }
 function loadSlot(slot) {
   const rec = saves.read(slot); if (!rec) { flash('That save is empty.'); return; }
-  try { G.world = M.sim.load(rec.world, { catalog: M.catalogById }); } catch (err) { console.error('load', err); flash('That save could not be read.'); return; }
+  try { G.world = M.sim.load(rec.world, { catalog: M.catalogById, pathfinder }); } catch (err) { console.error('load', err); flash('That save could not be read.'); return; }
   G.app = rec.app; G.seen = new WeakSet(); G.prev = {}; clock.reset();
   if (G.app.active && G.world.households[G.app.active.household]) enterLive(G.app.active.household); else toHood();
 }
@@ -311,6 +318,13 @@ const PAN_KEYS = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a
 addEventListener('keydown', (e) => {
   if (!G.running || e.target.closest?.('input, select, textarea') || document.querySelector('.nb-modal')) return;
   const k = e.key.toLowerCase();
+  // buy and build mode have their own keys: there only the camera's arrows and zoom, F1-F3, and Escape for stand-ins
+  if (G.mode !== 'live') {
+    if (e.key === 'F1' || e.key === 'F2' || e.key === 'F3') { e.preventDefault(); setMode(['live', 'buy', 'build'][+e.key[1] - 1]); return; }
+    if (k === 'escape') { if (M.using[G.mode] !== 'real') setMode('live'); return; }
+    const camOnly = k.startsWith('arrow') || k === '+' || k === '=' || k === '-' || k === '_' || (G.mode === 'buy' && (PAN_KEYS[k] || k === 'q' || k === 'e'));
+    if (!camOnly) return;
+  }
   if (PAN_KEYS[k] || k === 'q' || k === 'e' || k === '+' || k === '=' || k === '-' || k === '_') { G.keys.add(k === '=' ? '+' : k === '_' ? '-' : k); e.preventDefault(); return; }
   if (k === ' ') { e.preventDefault(); setSpeed(G.world.speed ? 0 : (G.lastSpeed || 1)); return; }
   if (k === '0') return setSpeed(0);
@@ -321,7 +335,7 @@ addEventListener('keydown', (e) => {
   if (k === 'pageup') { G.view.setLevel(Math.min((G.world.lots[G.app.active.lot].levels?.length || 1) - 1, G.view.level + 1)); G.hud.refresh(); return; }
   if (k === 'pagedown') { G.view.setLevel(Math.max(0, G.view.level - 1)); G.hud.refresh(); return; }
   if (e.key === 'F1' || e.key === 'F2' || e.key === 'F3') { e.preventDefault(); setMode(['live', 'buy', 'build'][+e.key[1] - 1]); return; }
-  if (k === 'escape' && !G.pie) { if (G.mode === 'buy' && M.using.buy === 'real') return; /* buy mode has its own Escape */ if (G.mode !== 'live') setMode('live'); else showOptions(); }
+  if (k === 'escape' && !G.pie) showOptions();
 });
 addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); G.keys.delete(k === '=' ? '+' : k === '_' ? '-' : k); });
 addEventListener('blur', () => G.keys.clear());

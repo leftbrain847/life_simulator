@@ -14,7 +14,7 @@ export const LIVE = {
     settingsKey: 'neighborhood.settings',
     version: 1,
   },
-  start: { funds: 25000, seed: 20261203 },
+  start: { funds: 36000, seed: 20261203 }, // enough for the cheapest furnished home on the street
   // the street: lots sit side by side on both sides of one road, fronts facing it
   street: {
     lotsPerSide: 3,

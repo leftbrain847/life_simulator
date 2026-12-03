@@ -39,10 +39,12 @@ export function addObjectTo(world, sim, o) {
 }
 
 /** A new game: a world with the street's lots and the premade households moved in. */
-export function newGame({ sim, lotApi, catalog = null, seed = LIVE.start.seed }) {
-  const world = sim.createWorld(catalog ? { seed, catalog } : { seed });
+export function newGame({ sim, lotApi, catalog = null, pathfinder = null, seed = LIVE.start.seed }) {
+  const world = sim.createWorld({ seed, ...(catalog ? { catalog } : {}), ...(pathfinder ? { pathfinder } : {}) });
   const homes = lotApi.starterHomes().map((h) => ({ lot: h.lot || h, objects: h.objects || h.lot?.objects || [] }));
-  const empties = EMPTY_LOTS.map((e) => ({ ...lotApi.emptyLot({ id: e.id, w: e.w, d: e.d }), id: e.id, name: e.name, price: e.price }));
+  // empty lots: the lot model's own (emptyLots(), priced), else ours made with emptyLot()
+  const empties = typeof lotApi.emptyLots === 'function' ? lotApi.emptyLots()
+    : EMPTY_LOTS.map((e) => ({ ...lotApi.emptyLot({ id: e.id, w: e.w, d: e.d }), id: e.id, name: e.name, price: e.price }));
   const order = [];
   // alternate homes and empty lots down the street
   const n = Math.max(homes.length, empties.length);
@@ -50,7 +52,9 @@ export function newGame({ sim, lotApi, catalog = null, seed = LIVE.start.seed })
   for (const { lot, objects } of order) { const clean = { ...lot }; delete clean.objects; addLot(world, clean, objects, sim); }
   const street = order.map((o) => o.lot.id);
   // the premade households take the first homes; the rest stay for sale
-  PREMADE.forEach((h, i) => { if (homes[i]) sim.addHousehold(world, { name: h.name, funds: h.funds, members: h.members.map((m) => ({ ...m })), lot: homes[i].lot.id }); });
+  // the premade households take the last (biggest) homes; the first, cheapest stays for sale for the player
+  const taken = homes.slice(Math.max(0, homes.length - PREMADE.length));
+  PREMADE.forEach((h, i) => { if (taken[i]) sim.addHousehold(world, { name: h.name, funds: h.funds, members: h.members.map((m) => ({ ...m })), lot: taken[i].lot.id }); });
   world.active = null; // nobody is played until the player picks a household (the sim makes the first one active)
   world.speed = 1;
   if (!world.options) world.options = { autonomy: true, aging: true };

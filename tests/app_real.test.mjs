@@ -122,3 +122,32 @@ test('stand-in starter homes: the real sim can walk from the street into (nearly
     assert.ok(cut / open < 0.01, `${L.id}: ${cut} of ${open} tiles cut off`);
   }
 });
+
+test('real lot: the street builds from the lot model with the real catalog, and the sim walks its nav', async () => {
+  const lot = await import('../src/lot/index.js');
+  const { lotCatalog } = await import('../src/app/catalog_bridge.js');
+  const { lotPathfinder, toCells } = await import('../src/app/nav.js');
+  // the bridge: layer flags become the tags the lot model reads
+  const cat = lotCatalog(CATALOG);
+  assert.ok(cat.ceiling_light.tags.includes('ceiling'));
+  assert.ok(cat.table_dining_4.tags.includes('surface'));
+  assert.equal(cat.sofa_2, CATALOG.sofa_2, 'untouched items are the same objects');
+  lot.useGameCatalog(cat);
+  const pathfinder = lotPathfinder(lot, sim);
+  const { world, app } = newGame({ sim, lotApi: lot, catalog: CATALOG, pathfinder, seed: 3 });
+  assert.equal(app.street.length, lot.starterHomes().length + lot.emptyLots().length);
+  // the cheapest furnished home is left for the player and is affordable with the start funds
+  const forSale = app.street.filter((id) => !Object.values(world.households).some((h) => h.lot === id) && objectsOn(world, id).length);
+  assert.ok(forSale.length >= 1);
+  assert.ok(world.lots[forSale[0]].price <= LIVE.start.funds, `${world.lots[forSale[0]].price} > ${LIVE.start.funds}`);
+  const r = moveInNew(world, app, sim, { name: 'Walker', members: [{ first: 'Ida', age: 'adult' }] }, forSale[0]);
+  assert.ok(r.ok, r.reason);
+  for (let i = 0; i < 6 * 60 * 4; i++) sim.step(world, sim.SIM.tickMinutes); // six hours
+  assert.equal(world.events.filter((e) => /get there/i.test(e.text || '')).length, 0, 'nobody got stuck');
+  const L = world.lots[forSale[0]];
+  const cells = pathfinder(world, L.id, 0, { x: 1, z: L.d - 1 }, { x: L.w - 2, z: L.d - 1 });
+  assert.ok(cells && cells.length > 0);
+  assert.deepEqual(cells[cells.length - 1], { x: L.w - 2, z: L.d - 1 });
+  // waypoints to cells: floored, no repeats, no start
+  assert.deepEqual(toCells([{ x: 1.5, z: 1.5 }, { x: 1.7, z: 1.2 }, { x: 3.2, z: 1.5 }, { x: 3.9, z: 1.1 }], { x: 1, z: 1 }), [{ x: 3, z: 1 }]);
+});

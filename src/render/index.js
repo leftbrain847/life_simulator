@@ -20,7 +20,7 @@ import { createPicker } from './pick.js';
 import { placeTransform, objectElevation } from '../content/catalog.js';
 import { visualState, visualKey } from '../app/objview.js';
 
-const LEVEL_H = CONFIG.lot.wallHeight;
+let LEVEL_H = CONFIG.lot.wallHeight; // replaced by the lot model's storey height (modules.levelHeight) in createView
 
 /**
  * Where an object's mesh goes in lot space: the catalog's placeTransform (mesh origin at the footprint's NW corner at
@@ -35,6 +35,7 @@ export function objectPlacement(obj, item, objects = null, catalog = undefined) 
 
 export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules, quality = 'auto' } = {}) {
   const M = modules; // { lotView, furniture, people, catalogById }
+  if (M.levelHeight) LEVEL_H = M.levelHeight;
   const canvas = document.createElement('canvas'); canvas.className = 'nb-canvas'; host.appendChild(canvas);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -103,10 +104,11 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
   resize(); makePost();
 
   // ------------------------------------------------------------------ input: gestures on the canvas
-  const view = { canvas, renderer, scene, camera, rig, onTap: null, onLongPress: null, device };
+  // picking: false while a mode (build) owns taps on the canvas
+  const view = { canvas, renderer, scene, camera, rig, onTap: null, onLongPress: null, device, picking: true, get lotView() { return lotView; }, levelHeight: LEVEL_H };
   const unbind = bindPointer(canvas, gestures, {
-    tap(e) { view.lastTap = { x: e.clientX, y: e.clientY }; const hit = view.pick(e.clientX, e.clientY); if (hit.kind !== 'none') showRipple(hit); view.onTap?.(hit, e); },
-    long(e) { const hit = view.pick(e.clientX, e.clientY); view.onLongPress?.(hit, e); },
+    tap(e) { if (!view.picking) return; view.lastTap = { x: e.clientX, y: e.clientY }; const hit = view.pick(e.clientX, e.clientY); if (hit.kind !== 'none') showRipple(hit); view.onTap?.(hit, e); },
+    long(e) { if (!view.picking) return; const hit = view.pick(e.clientX, e.clientY); view.onLongPress?.(hit, e); },
   });
 
   function showRipple(hit) {
@@ -178,7 +180,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       if (lotView) { lotRoot.remove(lotView.group); lotView.dispose?.(); lotView = null; }
       lot = next;
       if (lot) {
-        try { lotView = M.lotView.createLotView(lot, { materials: M.materials || null, device }); lotRoot.add(lotView.group); lotView.setWalls?.(walls); lotView.setLevel?.(level); }
+        try { lotView = M.lotView.createLotView(lot, { materials: M.materialsFor?.(device) || null, device }); lotRoot.add(lotView.group); lotView.setWalls?.(walls); lotView.setLevel?.(level); }
         catch (err) { console.warn('lot view', err); }
         lotView?.group.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; if (o.castShadow == null) o.castShadow = true; } });
         const m = LIVE.camera.bounds;
@@ -188,6 +190,8 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       objects.clear(); syncObjects(curWorld, objs || []);
     },
     /** Rebuild the lot meshes after a build-mode edit. */
+    /** The lot changed and its view was already rebuilt (build mode): just remember the new lot. */
+    lotChanged(l) { lot = l; },
     refreshLot() { lotView?.rebuild?.(lot); lotView?.setWalls?.(walls); lotView?.setLevel?.(level); },
     setObjects(objs) { syncObjects(curWorld, objs); },
     setWalls(m) { walls = m; lotView?.setWalls?.(m); },
@@ -240,7 +244,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       around.setNight(s.night);
       renderer.toneMappingExposure = LIVE.render.exposure * (1 - s.night * 0.12);
       // the lot and its contents
-      lotView?.update?.(camera);
+      lotView?.update?.(camera, dt);
       if (lotView?.setNight) lotView.setNight(s.night);
       curWorld = world; curNight = s.night;
       if (world.objects && lot) syncObjects(world, Object.values(world.objects).filter((o) => o.lot === lot.id), s.night);

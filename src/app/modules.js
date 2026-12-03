@@ -10,6 +10,7 @@ import * as stubPeople from './_stubs/people.js';
 import * as stubCreator from './_stubs/creator.js';
 import * as stubBuild from './_stubs/build.js';
 import * as stubBuy from './_stubs/buy.js';
+import { lotCatalog } from './catalog_bridge.js';
 
 const real = {
   sim: import.meta.glob('../sim/index.js', { eager: true }),
@@ -21,9 +22,10 @@ const real = {
   creator: import.meta.glob('../creator/index.js', { eager: true }),
   build: import.meta.glob('../ui/build.js', { eager: true }),
   buy: import.meta.glob('../ui/buy.js', { eager: true }),
+  materials: import.meta.glob('../render/materials.js', { eager: true }),
 };
 // a real module counts only if it exports what the contract names (a half-merged file falls back to the stub)
-const need = { sim: 'createWorld', lot: 'starterHomes', catalog: null, lotView: 'createLotView', furniture: 'buildFurniture', people: 'createPeople', creator: 'openCreator', build: 'openBuildMode', buy: 'openBuyMode' };
+const need = { sim: 'createWorld', lot: 'starterHomes', catalog: null, lotView: 'createLotView', furniture: 'buildFurniture', people: 'createPeople', creator: 'openCreator', build: 'openBuildMode', buy: 'openBuyMode', materials: 'createMaterials' };
 export const using = {};
 function pick(key, stub) {
   const mod = Object.values(real[key])[0];
@@ -47,3 +49,17 @@ export const people = pick('people', stubPeople);
 export const creator = pick('creator', stubCreator);
 export const buildMode = pick('build', stubBuild);
 export const buyMode = pick('buy', stubBuy);
+
+// the lot model resolves furniture footprints and layers from the real catalog (ids it lacks fall back to its own
+// stub); lotCatalog adds the layer tags it reads (see catalog_bridge.js)
+lotApi.useGameCatalog?.(lotCatalog(catalogById));
+
+const materialsMod = pick('materials', {});
+const materialLibs = {};
+/** The lot view's material library for a device (one per device, made on first use), or null without one. */
+export function materialsFor(device) {
+  if (!materialsMod.createMaterials) return null;
+  return (materialLibs[device] ||= materialsMod.createMaterials({ device }));
+}
+/** Height of one storey in metres: the lot model's, else the game config's wall height. */
+export const levelHeight = lotApi.LOT?.levelHeight || 0;
