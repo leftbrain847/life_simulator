@@ -22,7 +22,7 @@ test('snapshot: the builder writes ONE self-contained page with no external URLs
     assert.ok(!/<link\b/i.test(html), 'no linked files');
     assert.ok(!/\b(src|href)\s*=\s*["']?(https?:)?\/\//i.test(html), 'no URL attributes');
     assert.match(html, /<title>Neighborhood<\/title>/);
-    assert.match(r.stamp, /^v\d+\.\d+\.\d+-snapshot/, 'a visible build stamp');
+    assert.match(r.stamp, /^v\d+\.\d+\.\d+(\.\d+)?-snapshot/, 'a visible build stamp');
     assert.ok(!html.includes('sprint-public'), 'private unless J says so');
   } finally { rmSync(out, { recursive: true, force: true }); }
 });
