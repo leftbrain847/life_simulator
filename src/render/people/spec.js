@@ -73,6 +73,29 @@ export const OUTFITS = {
 };
 export const PATTERNS = ['plain', 'stripes', 'pinstripe', 'checks', 'plaid', 'dots'];
 
+/**
+ * Ship only some packed people (a build without the rest, such as the one-file snapshot): drops the persons not in
+ * `keep` and every hair, shoe and outfit choice that borrows from one, in place, so every list above (and the
+ * creator's chips) offers only what can load. normalizeLook then sends a dropped choice back to the default, so the
+ * defaults (PEOPLE_CONFIG) must borrow only from kept persons: returns the default choices that would not load
+ * (empty = consistent).
+ */
+export function limitPersons(keep) {
+  const ok = new Set(keep), has = (p) => p == null || ok.has(p);
+  for (const id of Object.keys(PERSONS)) if (!ok.has(id)) delete PERSONS[id];
+  for (const [id, h] of Object.entries(HAIR)) if (!has(h.from)) delete HAIR[id];
+  for (const [id, s] of Object.entries(SHOES)) if (!has(s.from)) delete SHOES[id];
+  for (const [id, o] of Object.entries(OUTFITS)) if (!has(o.suit) || !has(o.shirt)) delete OUTFITS[id];
+  const missing = [];
+  for (const f of FRAMES) if (!HAIR[C.defaults.hair[f]]) missing.push(`hair ${C.defaults.hair[f]}`);
+  for (const k of OUTFIT_KINDS) for (const f of FRAMES) {
+    const d = C.outfitDefaults[k]?.[f]; if (!d) continue;
+    if (!OUTFITS[d.style]) missing.push(`${k} ${f} style ${d.style}`);
+    if (!SHOES[d.shoes]) missing.push(`${k} ${f} shoes ${d.shoes}`);
+  }
+  return missing;
+}
+
 /** Everything the controls know as a colour (#rrggbb). */
 const HEX = /^#[0-9a-f]{6}$/i;
 const isHex = (v) => typeof v === 'string' && HEX.test(v);
