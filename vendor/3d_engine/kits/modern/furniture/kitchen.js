@@ -1,5 +1,4 @@
 // Appliances and plumbing. Centred frame, front +z, metres.
-import * as THREE from 'three';
 import { bodyMat, metalMat, cabinet, OAK, WALNUT, BLACK, BRASS, STEEL, WHITE, darken, lighten, WOODS } from './common.js';
 
 const appliance = (k, c) => (c.toLowerCase() === '#c8ccd0' ? k.m('brushed', '#d4d7da') : k.m('paint', c));
@@ -224,7 +223,7 @@ export const KITCHEN = {
     const outer = k.m('gloss', c), inner = k.m('ceramic', '#f7f7f5'), brass = k.m('brass', '#d9bf86'), z0 = -0.06;
     const sx = 2.05, sz = 1;
     k.lathe(outer, [[0.2, 0.12], [0.3, 0.13], [0.36, 0.25], [0.39, 0.5], [0.42, 0.66], [0.43, 0.68]], 0, 0, z0, { sx, sz });
-    k.lathe(k.m('ceramic', '#f7f7f5', { side: THREE.DoubleSide }), [[0.4, 0.68], [0.38, 0.66], [0.35, 0.5], [0.32, 0.3], [0.26, 0.2], [0, 0.18]], 0, 0, z0, { sx, sz });
+    k.lathe(k.m('ceramic', '#f7f7f5', { side: k.THREE.DoubleSide }), [[0.4, 0.68], [0.38, 0.66], [0.35, 0.5], [0.32, 0.3], [0.26, 0.2], [0, 0.18]], 0, 0, z0, { sx, sz });
     k.torus(outer, 0.415, 0.022, 0, 0.68, z0, { rx: Math.PI / 2, sx, sy: sz });
     k.lathe(outer, [[0, 0.12], [0.2, 0.12], [0, 0.12]], 0, 0, z0, { sx, sz });
     for (const fx of [-1, 1]) for (const fz of [-1, 1]) {

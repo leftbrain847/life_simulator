@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CATALOG_LIST, CATEGORIES, itemById } from '../src/content/catalog.js';
-import { buildFurniture, furnitureState, animateFurniture, triangleCount, FURNITURE } from '../src/render/furniture.js';
+import { buildFurniture, furnitureState, animateFurniture, triangleCount, setFurnitureEnvIntensity, FURNITURE } from '../src/render/furniture.js';
 
 const P = new URLSearchParams(location.search);
 const device = P.get('device') || (innerWidth < 700 ? 'phone' : 'desktop');
@@ -32,7 +32,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(night ? '#1a1d24' : '#e9e5de');
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
-scene.environmentIntensity = night ? 0.08 : 0.35;
+setFurnitureEnvIntensity(night ? 0.08 : 0.35); // per material: three 0.160 has no scene.environmentIntensity
 
 const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 200);
 const controls = new OrbitControls(camera, renderer.domElement);

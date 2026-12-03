@@ -1,13 +1,11 @@
 // Decor, hobbies, kids and build openings. Centred frame, front +z, metres.
-import * as THREE from 'three';
 import { bodyMat, metalMat, leafShape, seq, OAK, WALNUT, BLACK, BRASS, WOODS, LEAF, LEAF_DARK, darken, lighten } from './common.js';
-import { FURNITURE } from './config.js';
 
-const back = (k) => -k.D / 2 + FURNITURE.wallGap;
+const back = (k) => -k.D / 2 + k.cfg.wallGap;
 
 /** A leaf on a stem: base at (x, y, z), heading ry (radians), tilt from vertical, curled a little. */
 function leaf(k, mat, len, wid, x, y, z, heading, tilt, o = {}) {
-  const geo = new THREE.ShapeGeometry(leafShape(len, wid, o.notches || 0), o.curve ?? Math.max(4, k.q.curve / 2));
+  const geo = new k.THREE.ShapeGeometry(leafShape(k, len, wid, o.notches || 0), o.curve ?? Math.max(4, k.q.curve / 2));
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) { const v = p.getY(i) / len, u = p.getX(i) / wid; p.setZ(i, (o.droop ?? 0.25) * len * v * v - Math.abs(u) * wid * 0.25); }
   geo.computeVertexNormals();
@@ -37,7 +35,7 @@ function books(k, x0, x1, y, z, depth, maxH, rnd) {
 function frameWindow(k, c, { width, height, sill, panes = 2, door = false, glassDoor = false, double = false, kind }) {
   // origin at the opening's centre on the wall's centre line
   k.origin = [0, 0, 0];
-  const wt = FURNITURE.openingWall, frame = bodyMat(k, c), trim = k.m('paint', '#f4f1ea'), glass = k.m('glass', '#cfe6ee');
+  const wt = k.cfg.openingWall, frame = bodyMat(k, c), trim = k.m('paint', '#f4f1ea'), glass = k.m('glass', '#cfe6ee');
   const ft = 0.06, y0 = sill, y1 = sill + height;
   // jambs and head (lining) and casings on both faces
   for (const sx of [-1, 1]) k.box(trim, 0.03, height, wt + 0.01, sx * (width / 2 + 0.015), y0, 0, { r: 0.003 });
@@ -137,26 +135,26 @@ export const DECOR = {
     for (let i = 0; i < 3; i++) {
       const x = -0.56 + i * 0.56;
       k.box(k.m('paint', '#f3eee4'), 0.5, 0.8, 0.04, x, y - 0.4, z + 0.02, { r: 0.004 });
-      const g = new THREE.PlaneGeometry(0.5, 0.8), uv = g.attributes.uv;
+      const g = new k.THREE.PlaneGeometry(0.5, 0.8), uv = g.attributes.uv;
       for (let j = 0; j < uv.count; j++) uv.setX(j, (i + uv.getX(j) * 0.86 + 0.07) / 3);
       k.add(g, m, { uv: 'keep', x, y, z: z + 0.041 });
     }
   },
   mirror_wall(k, it, c) {
     const z = back(k), y = it.mountHeight, fr = bodyMat(k, c);
-    const s = new THREE.Shape(), w = 0.56, h = 0.86, r = w / 2;
+    const s = new k.THREE.Shape(), w = 0.56, h = 0.86, r = w / 2;
     s.moveTo(-r, -h / 2 + r); s.absarc(0, -h / 2 + r, r, Math.PI, 0, false); s.lineTo(r, h / 2 - r); s.absarc(0, h / 2 - r, r, 0, Math.PI, false); s.lineTo(-r, -h / 2 + r);
     k.extrude(fr, s, 0.02, { bevel: 0.008, x: 0, y, z: z + 0.008 });
-    const s2 = new THREE.Shape(), r2 = r - 0.03;
+    const s2 = new k.THREE.Shape(), r2 = r - 0.03;
     s2.moveTo(-r2, -h / 2 + r); s2.absarc(0, -h / 2 + r, r2, Math.PI, 0, false); s2.lineTo(r2, h / 2 - r); s2.absarc(0, h / 2 - r, r2, 0, Math.PI, false); s2.lineTo(-r2, -h / 2 + r);
     k.extrude(k.m('mirror', '#dfe6ea'), s2, 0.004, { x: 0, y, z: z + 0.036 });
   },
   mirror_floor(k, it, c) {
     const fr = bodyMat(k, c), z0 = -0.15, tilt = -0.12;
-    const outer = new THREE.Shape(), w = 0.62, h = 1.75;
+    const outer = new k.THREE.Shape(), w = 0.62, h = 1.75;
     outer.moveTo(-w / 2, 0); outer.lineTo(w / 2, 0); outer.lineTo(w / 2, h - w / 2); outer.absarc(0, h - w / 2, w / 2, 0, Math.PI, false); outer.lineTo(-w / 2, 0);
     k.extrude(fr, outer, 0.025, { bevel: 0.006, x: 0, y: 0.02, z: z0, rx: tilt });
-    const inner = new THREE.Shape(), wi = w - 0.06;
+    const inner = new k.THREE.Shape(), wi = w - 0.06;
     inner.moveTo(-wi / 2, 0); inner.lineTo(wi / 2, 0); inner.lineTo(wi / 2, h - 0.03 - wi / 2); inner.absarc(0, h - 0.03 - wi / 2, wi / 2, 0, Math.PI, false); inner.lineTo(-wi / 2, 0);
     k.extrude(k.m('mirror', '#dfe6ea'), inner, 0.004, { x: 0, y: 0.05, z: z0 + 0.034, rx: tilt });
     for (const sx of [-1, 1]) k.bar(fr, [sx * 0.22, 0, z0 - 0.38], [sx * 0.22, 1.2, z0 - 0.12], 0.012);
@@ -215,7 +213,7 @@ export const DECOR = {
   sculpture(k, it, c) {
     k.box(k.m('paint', '#efece6'), 0.34, 0.85, 0.34, 0, 0, 0, { r: 0.008 });
     const m = metalMat(k, c);
-    k.add(new THREE.TorusKnotGeometry(0.14, 0.03, k.q.curve * 5, Math.max(6, k.q.tube), 2, 3), m, { x: 0, y: 1.06, z: 0, rx: 0.3 });
+    k.add(new k.THREE.TorusKnotGeometry(0.14, 0.03, k.q.curve * 5, Math.max(6, k.q.tube), 2, 3), m, { x: 0, y: 1.06, z: 0, rx: 0.3 });
     k.cyl(m, 0.012, 0.08, 0, 0.85, 0);
   },
   aquarium(k, it, c) {
@@ -272,7 +270,7 @@ export const DECOR = {
     k.bar(stand, [0, 0, z0 - 0.2], [0, 0.6, z0 - 0.08], 0.008);
     k.bar(stand, [-0.15, 0.08, z0 + 0.15], [0.15, 0.08, z0 + 0.15], 0.01);
     // body outline
-    const s = new THREE.Shape(), pts = [];
+    const s = new k.THREE.Shape(), pts = [];
     const bell = (t, m, w) => Math.exp(-(((t - m) / w) ** 2));
     const prof = (t) => Math.max(0.12, 0.19 * bell(t, 0.28, 0.22), 0.145 * bell(t, 0.78, 0.17)) * Math.pow(Math.sin(Math.PI * t), 0.35);
     const N = 28; for (let i = 0; i <= N; i++) { const t = i / N; pts.push([prof(t), t * 0.48]); }
@@ -388,7 +386,7 @@ export const DECOR = {
     for (const sx of [-1, 1]) k.box(wall, 0.015, 0.62, D, sx * W / 2, 0.03, z0, { r: 0 });
     for (const y of [0.24, 0.45]) k.box(k.m('wood', OAK), W, 0.012, D, 0, y, z0, { r: 0 });
     k.box(wall, 0.012, 0.2, D, 0.05, 0.03, z0, { r: 0 });
-    const s = new THREE.Shape(); s.moveTo(-W / 2 - 0.04, 0); s.lineTo(W / 2 + 0.04, 0); s.lineTo(0, 0.24); s.lineTo(-W / 2 - 0.04, 0);
+    const s = new k.THREE.Shape(); s.moveTo(-W / 2 - 0.04, 0); s.lineTo(W / 2 + 0.04, 0); s.lineTo(0, 0.24); s.lineTo(-W / 2 - 0.04, 0);
     k.extrude(roof, s, D + 0.06, { x: 0, y: 0.65, z: z0 - D / 2 - 0.03 });
     k.box(k.m('paint', lighten(c, 0.4)), W - 0.06, 0.006, D - 0.04, 0, 0.042, z0, { r: 0 });
     k.box(k.m('paint', '#9ccf8a'), 0.2, 0.06, 0.12, -0.18, 0.04, z0 - 0.05, { r: 0.01 });
@@ -426,7 +424,7 @@ export const DECOR = {
       k.box(riser, W - 0.02, rise - 0.035, 0.015, 0, i * rise, zf - 0.01, { r: 0 });
     }
     const ang = Math.atan2(H, L), len = Math.hypot(H, L);
-    const zF = k.D / 2 - 0.1, zB = -k.D / 2, sh = new THREE.Shape();
+    const zF = k.D / 2 - 0.1, zB = -k.D / 2, sh = new k.THREE.Shape();
     sh.moveTo(-zF, 0); sh.lineTo(-zF, rise + 0.12); sh.lineTo(-zB, H + 0.04); sh.lineTo(-zB, H - 0.32); sh.lineTo(-zF, 0);
     for (const sx of [-1, 1]) k.extrude(riser, sh, 0.04, { x: sx * (W / 2 + 0.02) - 0.02, y: 0, z: 0, ry: Math.PI / 2 });
     void ang; void len;
