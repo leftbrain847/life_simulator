@@ -1,8 +1,8 @@
 {
   "engine": "3d_engine",
   "version": "0.20.0",
-  "commit": "c92a5b0874c2e24bca3f0e76cbda6c698c1bb981",
-  "branch": "claude/sims-clone-life-simulator-kqglr6",
+  "commit": "8d0d68dd6a9d8c7cffd380f3a912ef35f122af3a",
+  "branch": "main",
   "dirty": false,
   "kits": [
     "1924",
@@ -13,7 +13,7 @@
     "soccer"
   ],
   "files": {
-    "README.md": "177c7265ca99fc9584d85b8835aa1df79813089caed6bede712567e22c5dc79a",
+    "README.md": "72576d34b4d5497cf72e169bd3c72bdb0464d7f0c5c127853a535464882faabb",
     "asset_urls.js": "1dfcb939e60a81e590bee366745e561b7d6317938b2301e843e8263f7daa6208",
     "broadcast.js": "e5f0705e4dc9b0e44a4a404dd16d50bff03a649cdcb326021ca017a010881293",
     "budget.js": "b9ceda8b6c0760e7419ead10961be9d0adb73f95b82e24ed77d63387fee124f4",
