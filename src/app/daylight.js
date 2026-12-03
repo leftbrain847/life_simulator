@@ -35,3 +35,9 @@ const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l
 
 /** 0 by day, 1 at night: lamps, window glow, street lights. */
 export function nightOf(hour) { return skyAt(hour).night; }
+
+/** How golden the light is (0..1): highest a little after sunrise and before sunset, none at midday or night. */
+export function goldenOf(hour, S = LIVE.sun) {
+  const d = Math.min(Math.abs(hour - (S.sunrise + 0.8)), Math.abs(hour - (S.sunset - 0.8)));
+  return Math.max(0, 1 - d / 1.6);
+}

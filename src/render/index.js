@@ -13,12 +13,12 @@ import { BUDGET, PHONE, releaseScene } from '../../vendor/3d_engine/budget.js';
 import { makeComposer } from '../../vendor/3d_engine/look.js';
 import { LIVE } from '../app/config.js';
 import { CONFIG } from '../config.js';
-import { skyAt, hourOf, lightDir } from '../app/daylight.js';
-import { createSky, createLighting, createSurroundings } from './scene.js';
+import { skyAt, hourOf, lightDir, goldenOf } from '../app/daylight.js';
+import { createSky, createLighting, createSurroundings, animateLotView } from './scene.js';
 import { createDollhouseRig, createGestures, bindPointer } from './camera.js';
 import { createPicker } from './pick.js';
 import { placeTransform, objectElevation } from '../content/catalog.js';
-import { visualState, visualKey } from '../app/objview.js';
+import { visualState, visualKey, fixtureShown } from '../app/objview.js';
 
 let LEVEL_H = CONFIG.lot.wallHeight; // replaced by the lot model's storey height (modules.levelHeight) in createView
 
@@ -79,11 +79,13 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
   let columns = []; // neighbors as tap columns (engine pickColumn) for people modules without pickNeighbor
 
   function resolveQuality(name, dev) { const k = name === 'auto' ? (dev === 'phone' ? 'medium' : 'high') : name; return { name: k, ...LIVE.render.quality[k] }; }
+  let gradePass = null; // the grade pass, warmed at golden hour
   function makePost() {
     composer?.dispose?.(); composer = null;
     if (!q.post) return;
     const dpr = renderer.getPixelRatio();
     composer = makeComposer(renderer, scene, camera, Math.floor(w * dpr), Math.floor(h * dpr), { ao: q.ao && BUDGET.ao !== false }, { ...LIVE.render.look });
+    gradePass = composer?.passes?.find((p) => p.uniforms?.warm) || null;
   }
   // HUD panels cover part of the canvas: shift the picture so the camera's focus sits in the middle of what's left
   let insets = { left: 0, bottom: 0 };
@@ -141,6 +143,9 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       const vs = visualState(o, rec.item, { night }), st = visualKey(vs);
       if (st !== rec.state) { rec.state = st; try { M.furniture.furnitureState?.(rec.group, vs, rec.item); } catch (err) { console.warn('furnitureState', o.item, err); } }
       rec.group.visible = (o.level || 0) <= level;
+      // ceiling fixtures: hide the body (meshes only, so the lamp keeps lighting the room) when the walls are not up
+      const body = fixtureShown(rec.item, walls);
+      if (rec.body !== body) { rec.body = body; rec.group.traverse((m) => { if (m.isMesh) m.visible = body; }); }
     }
     for (const [id, rec] of objects) if (!seen.has(id)) { objRoot.remove(rec.group); M.furniture.forgetFurniture?.(rec.group); disposeGroup(rec.group); objects.delete(id); }
   }
@@ -180,7 +185,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       if (lotView) { lotRoot.remove(lotView.group); lotView.dispose?.(); lotView = null; }
       lot = next;
       if (lot) {
-        try { lotView = M.lotView.createLotView(lot, { materials: M.materialsFor?.(device) || null, device }); lotRoot.add(lotView.group); lotView.setWalls?.(walls); lotView.setLevel?.(level); }
+        try { lotView = M.lotView.createLotView(lot, { materials: M.materialsFor?.(device) || null, device }); lotRoot.add(lotView.group); animateLotView(lotView.group, M.materialsFor?.(device)); lotView.setWalls?.(walls); lotView.setLevel?.(level); }
         catch (err) { console.warn('lot view', err); }
         lotView?.group.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; if (o.castShadow == null) o.castShadow = true; } });
         const m = LIVE.camera.bounds;
@@ -192,7 +197,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
     /** Rebuild the lot meshes after a build-mode edit. */
     /** The lot changed and its view was already rebuilt (build mode): just remember the new lot. */
     lotChanged(l) { lot = l; },
-    refreshLot() { lotView?.rebuild?.(lot); lotView?.setWalls?.(walls); lotView?.setLevel?.(level); },
+    refreshLot() { animateLotView(lotView?.group, M.materialsFor?.(device)); lotView?.rebuild?.(lot); lotView?.setWalls?.(walls); lotView?.setLevel?.(level); },
     setObjects(objs) { syncObjects(curWorld, objs); },
     setWalls(m) { walls = m; lotView?.setWalls?.(m); },
     get walls() { return walls; },
@@ -241,7 +246,8 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       const dir = lights.update(world.t, rig.cur, s);
       sky.set(s, dir, s.night); sky.mesh.position.copy(camera.position);
       scene.fog.color.set(s.fog);
-      around.setNight(s.night);
+      around.setNight(s.night); around.tick?.(performance.now() / 1000);
+      if (gradePass) gradePass.uniforms.warm.value = LIVE.render.look.grade.warm + LIVE.render.goldenWarm * goldenOf(hour);
       renderer.toneMappingExposure = LIVE.render.exposure * (1 - s.night * 0.12);
       // the lot and its contents
       lotView?.update?.(camera, dt);

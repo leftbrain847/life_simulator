@@ -26,3 +26,10 @@ export function visualState(obj, item, { night = 0, cfg = LIVE.objects } = {}) {
 
 /** A short stable key for a visual state, to apply it only when it changes. */
 export const visualKey = (v) => Object.keys(v).filter((k) => v[k]).join(',');
+
+/**
+ * Whether a ceiling fixture's body is drawn: only with the walls up. With the walls cut away or down there is no
+ * ceiling to hang from and, seen from above, a fixture at ceiling height reads as a disc lying on the floor (the way
+ * world_builder's room_cut hides ceiling items). Its light still shines.
+ */
+export function fixtureShown(item, wallMode) { return !item?.ceiling || wallMode === 'up'; }

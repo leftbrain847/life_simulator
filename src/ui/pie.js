@@ -16,14 +16,16 @@ export function pieLayout(n, cx, cy, r, w, h, m = 70, itemW = 150) {
     const off = Math.max(half + 8, Math.min(half + hub + 10, w / 2 - half - 6));
     const x = Math.max(off + half + 6, Math.min(w - off - half - 6, cx));
     const span = (rows - 1) * m;
-    const y = Math.max(span / 2 + m * 0.6, Math.min(h - span / 2 - m * 0.6, cy));
+    // room above the top row for the hub's name and note (they would sit between the columns, under the labels)
+    const above = Math.max(m * 0.6, Math.min(m * 1.6, h - span - m * 1.2));
+    const y = Math.max(span / 2 + above, Math.min(h - span / 2 - m * 0.6, cy));
     const items = [];
     for (let i = 0; i < n; i++) {
       const right = i >= rows, row = right ? i - rows : i;
       const dx = right ? off : -off, dy = -span / 2 + row * m;
       items.push({ x: x + dx, y: y + dy, dx, dy });
     }
-    return { cx: x, cy: y, items };
+    return { cx: x, cy: y, items, labelY: -span / 2 - above * 0.72 };
   }
   const x = Math.max(r * 1.35 + half + 8, Math.min(w - r * 1.35 - half - 8, cx));
   const y = Math.max(r + m * 0.5, Math.min(h - r - m * 0.5, cy));
@@ -33,11 +35,26 @@ export function pieLayout(n, cx, cy, r, w, h, m = 70, itemW = 150) {
     const dx = Math.cos(a) * r * 1.35, dy = Math.sin(a) * r;
     items.push({ x: x + dx, y: y + dy, dx, dy });
   }
-  return { cx: x, cy: y, items };
+  return { cx: x, cy: y, items, labelY: null };
 }
 
 /**
- * Open a pie. opts: { x, y, title, hubHtml, items, onPick(id, item), onClose() }. Items take the sim's shape
+ * What the pie shows for a list of choices from the sim: the ones you can do now first; a reason shared by several
+ * greyed-out choices ("Busy talking") becomes one note instead of a wall of disabled items; at most `keepDisabled`
+ * other greyed-out ones stay (they teach what exists). Returns { items, note, hidden } (hidden: dropped count).
+ */
+export function pieChoices(items, { keepDisabled = LIVE.ui.pieKeepDisabled } = {}) {
+  const on = items.filter((it) => !it.disabled), off = items.filter((it) => it.disabled);
+  const count = new Map();
+  for (const it of off) { const r = typeof it.disabled === 'string' ? it.disabled : ''; count.set(r, (count.get(r) || 0) + 1); }
+  let note = '', top = 0;
+  for (const [r, n] of count) if (r && n >= 2 && n > top) { note = r; top = n; }
+  const rest = off.filter((it) => it.disabled !== note).slice(0, on.length ? keepDisabled : keepDisabled + 2);
+  return { items: [...on, ...rest], note, hidden: off.length - rest.length };
+}
+
+/**
+ * Open a pie. opts: { x, y, title, note?, hubHtml, items, onPick(id, item), onClose() }. Items take the sim's shape
  * ({ id, label, disabled? }) or 3d_engine verbs.js menuFor() entries ({ id, label, icon, far, data }).
  */
 export function openPie(host, opts) {
@@ -54,9 +71,9 @@ export function openPie(host, opts) {
     const L = pieLayout(list.length, opts.x, opts.y, R + (list.length > 6 ? 14 : 0), innerWidth, innerHeight, 70, itemW);
     root.innerHTML = `<div class="nb-pie-c" style="left:${L.cx}px;top:${L.cy}px">
       <button class="nb-pie-hub" data-a="close" aria-label="Close">${opts.hubHtml || icon('close')}</button>
-      ${opts.title ? `<div class="nb-pie-name">${esc(opts.title)}</div>` : ''}</div>
+      ${opts.title ? `<div class="nb-pie-name"${L.labelY != null ? ` style="top:${L.labelY}px"` : ''}>${esc(opts.title)}</div>` : ''}${opts.note ? `<div class="nb-pie-note"${L.labelY != null ? ` style="top:${L.labelY + 26}px"` : ''}>${esc(opts.note)}</div>` : ''}</div>
       ${list.map((it, i) => `<button class="nb-pie-item ${it.disabled ? 'dis' : ''} ${it.more ? 'more' : ''}" data-i="${i}" style="max-width:${itemW}px;left:${L.items[i].x}px;top:${L.items[i].y}px;--fx:${-L.items[i].dx}px;--fy:${-L.items[i].dy}px;animation-delay:${i * 22}ms" ${it.disabled ? `title="${esc(it.disabled)}"` : ''}>
-        <span class="pi">${icon(it.more ? 'more' : hasIcon(it.icon) ? it.icon : actionIcon({ interaction: it.id }))}</span><span class="pl">${esc(it.label)}${it.far ? ' <small>· walk there</small>' : ''}${it.disabled ? `<br><small>${esc(typeof it.disabled === 'string' ? it.disabled : '')}</small>` : ''}</span></button>`).join('')}`;
+        <span class="pi">${icon(it.more ? 'more' : hasIcon(it.icon) ? it.icon : actionIcon({ interaction: it.id }))}</span><span class="pl">${esc(it.label)}${it.far ? ' <small>· walk there</small>' : ''}${it.cost && !it.disabled ? ` <small class="cost">$${Math.round(it.cost)}</small>` : ''}${it.disabled ? `<br><small>${esc(typeof it.disabled === 'string' ? it.disabled : '')}</small>` : ''}</span></button>`).join('')}`;
     root._list = list;
   };
   const close = () => { root.remove(); removeEventListener('keydown', key); opts.onClose?.(); };

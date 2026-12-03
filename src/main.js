@@ -17,12 +17,12 @@ import { keyStep } from './render/camera.js';
 import { showTitle, pickSlot } from './ui/title.js';
 import { showHood } from './ui/hood.js';
 import { createHud } from './ui/hud.js';
-import { openPie } from './ui/pie.js';
+import { openPie, pieChoices } from './ui/pie.js';
 import { openOptions, DEFAULT_SETTINGS } from './ui/options.js';
 import { el, esc } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { portraitSvg } from './ui/portrait.js';
-import { eventsFor, pretty } from './ui/format.js';
+import { eventsFor, pretty, toastPlan } from './ui/format.js';
 import { PHONE } from '../vendor/3d_engine/budget.js';
 import { installKits } from './render/furniture.js';
 
@@ -228,7 +228,9 @@ function onWorldTap(hit, e) {
   let items = [];
   try { items = M.sim.interactionsFor(w, sel, target) || []; } catch (err) { console.warn('interactionsFor', err); }
   if (hit.kind === 'neighbor' && hh.members.includes(hit.id)) items = [{ id: '__select', label: `Switch to ${w.neighbors[hit.id].first}`, icon: 'live' }, ...items];
-  if (!items.length) return;
+  // a wall of greyed-out choices that share one reason becomes a single note; the rest page behind More
+  const shown = pieChoices(items);
+  if (!shown.items.length && !shown.note) return;
   let title = '', hub = '';
   if (hit.kind === 'neighbor') { const o = w.neighbors[hit.id]; title = `${o.first} ${o.last || ''}`; hub = portraitSvg(o, 56); }
   else if (hit.kind === 'object') { const o = w.objects[hit.id]; const it = M.catalogById[o?.item]; title = it?.name || pretty(o?.item); hub = icon('star'); }
@@ -236,8 +238,12 @@ function onWorldTap(hit, e) {
   sound.click('open');
   G.pie?.close();
   G.pie = openPie(stage, {
-    x: e.clientX, y: e.clientY, title, hubHtml: hub, items,
-    onPick: (id) => { G.pie = null; if (id === '__select') { select(hit.id); return; } M.sim.enqueue(w, sel, id, target); sound.click('pick'); coach('ordered'); if (target.kind === 'neighbor') coach('social'); G.hud.refresh(); },
+    x: e.clientX, y: e.clientY, title, hubHtml: hub, items: shown.items, note: shown.note,
+    onPick: (id) => {
+      G.pie = null; if (id === '__select') { select(hit.id); return; }
+      const r = M.sim.enqueue(w, sel, id, target);
+      if (r && r.ok === false) { flash(r.reason || 'That can not be done right now.'); return; }
+      sound.click('pick'); coach('ordered'); if (target.kind === 'neighbor') coach('social'); G.hud.refresh(); },
     onClose: () => { G.pie = null; },
   });
 }
@@ -272,9 +278,20 @@ function news() {
   const w = G.world, hh = w.households[G.app.active.household];
   const fresh = w.events.filter((e) => !G.seen.has(e)); if (!fresh.length) return;
   for (const e of fresh) G.seen.add(e);
-  for (const e of eventsFor(fresh, hh.members, hh.id).slice(-3)) {
-    G.hud.toast({ text: e.text || pretty(e.kind), kind: e.kind, who: Array.isArray(e.who) ? e.who[0] : e.who });
-    if (e.kind === 'money' || e.kind === 'want') sound.click('money'); else if (e.kind === 'need' || e.kind === 'bills') sound.click('alert');
+  const plan = toastPlan(eventsFor(fresh, hh.members, hh.id), { quiet: LIVE.ui.quietEvents });
+  const loud = plan.filter((p) => !p.quiet);
+  for (const p of plan.filter((x) => x.quiet)) G.hud.toast(p);
+  for (const p of loud.slice(-LIVE.ui.maxToastsPerBatch)) {
+    // wants close together add up in the toast already showing instead of stacking new ones
+    const now = performance.now(), wt = G.wantToast;
+    if (p.kind === 'want' && wt && now - wt.at < LIVE.ui.wantMergeSeconds * 1000) {
+      wt.n += p.n; wt.points += p.points; wt.at = now;
+      if (wt.handle?.update(`${wt.n} wants done! +${wt.points} points`)) { sound.click('money'); continue; }
+    }
+    const handle = G.hud.toast(p);
+    if (p.kind === 'want') G.wantToast = { handle, n: p.n, points: p.points, at: now };
+    if (p.kind === 'want' || p.kind === 'pay' || p.kind === 'promotion') sound.click('money');
+    else if (['bills', 'fire', 'broken', 'starving', 'passed_out', 'accident', 'repo', 'cant'].includes(p.kind)) sound.click('alert');
   }
 }
 
