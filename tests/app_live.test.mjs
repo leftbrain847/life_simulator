@@ -160,3 +160,11 @@ test('coach: steps follow what the player did, dismiss ends it', async () => {
   assert.equal(coachState(all).finished, true); assert.equal(coachState(all).done, COACH_STEPS.length);
   assert.equal(coachState({ dismissed: true }).finished, true);
 });
+
+test('daylight: golden light peaks near sunrise and sunset, none at noon or midnight', async () => {
+  const { goldenOf } = await import('../src/app/daylight.js');
+  assert.ok(goldenOf(LIVE.sun.sunrise + 0.8) > 0.99);
+  assert.ok(goldenOf(LIVE.sun.sunset - 0.8) > 0.99);
+  assert.equal(goldenOf(12.5), 0);
+  assert.equal(goldenOf(0), 0);
+});

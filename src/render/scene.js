@@ -97,7 +97,7 @@ export function createSurroundings(scene, { device = 'desktop' } = {}) {
   const tex = { grass: grassTex(), asphalt: asphaltTex(), pave: pavementTex() };
   const glass = new THREE.MeshStandardMaterial({ color: '#3d5566', roughness: 0.15, metalness: 0.1, emissive: '#ffc777', emissiveIntensity: 0 });
   const lampHead = new THREE.MeshStandardMaterial({ color: '#fff6dc', emissive: '#ffd27a', emissiveIntensity: 0 });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshStandardMaterial({ map: tex.grass, color: '#eef5dc', roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), cloudShadowed(new THREE.MeshStandardMaterial({ map: tex.grass, color: '#eef5dc', roughness: 1 })));
   tex.grass.repeat.set(140, 140); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.02; ground.receiveShadow = true; root.add(ground);
   let street = null, disposables = [];
   const lampLights = [];
@@ -168,7 +168,9 @@ export function createSurroundings(scene, { device = 'desktop' } = {}) {
   return {
     root, build,
     /** Night factor 0..1: window glow and street lamps. */
-    setNight(n) { glass.emissiveIntensity = n * 1.4; lampHead.emissiveIntensity = n * 3; },
+    setNight(n) { glass.emissiveIntensity = n * 1.4; lampHead.emissiveIntensity = n * 3; MOTION.clouds.value = 1 - n; },
+    /** Ambient motion clock (seconds): swaying trees, drifting cloud shadows. */
+    tick(seconds) { MOTION.time.value = seconds % 100000; },
     get lampPoints() { return lampLights; },
     dispose() { scene.remove(root); for (const d of disposables) d(); root.traverse((o) => o.geometry?.dispose?.()); for (const t of Object.values(tex)) t.dispose(); },
   };
@@ -226,12 +228,72 @@ function toyCar(color, x, z, rot) {
 }
 
 /** Trees as instanced trunks and canopies (rounded, toy-like). list: [[x, z, scale]]. */
+// ------------------------------------------------------------------ ambient motion (shared uniforms, one tick a frame)
+// Tree crowns sway in the wind and cloud shadows drift over the grass: both in the vertex / fragment shader, no extra
+// draw calls, so phones keep their frame rate.
+const MOTION = { time: { value: 0 }, clouds: { value: 1 } };
+
+/** Make a crown material sway: the top of each instance leans with a slow, per-tree wind. */
+export function swaying(mat, cfg = LIVE.render.motion) {
+  if (mat.userData.nbMotion) return mat;
+  mat.userData.nbMotion = 'sway';
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = MOTION.time;
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec3 ip = instanceMatrix[3].xyz;
+        float ph = ip.x * 0.37 + ip.z * 0.23;
+        float lean = (transformed.y + 1.0) * ${cfg.sway.toFixed(3)};
+        transformed.x += lean * sin(uTime * ${cfg.swaySpeed.toFixed(3)} + ph);
+        transformed.z += lean * 0.6 * sin(uTime * ${(cfg.swaySpeed * 0.77).toFixed(3)} + ph * 1.7);
+      #else
+        vec3 mp = modelMatrix[3].xyz;
+        float ph = mp.x * 0.37 + mp.z * 0.23;
+        float lean = (transformed.y + 1.0) * ${(cfg.sway * 0.5).toFixed(3)};
+        transformed.x += lean * sin(uTime * ${cfg.swaySpeed.toFixed(3)} + ph);
+        transformed.z += lean * 0.6 * sin(uTime * ${(cfg.swaySpeed * 0.77).toFixed(3)} + ph * 1.7);
+      #endif`);
+  };
+  mat.customProgramCacheKey = () => 'nb-sway';
+  return mat;
+}
+
+/** Soft cloud shadows drifting over a ground material (world-space value noise, darker by `strength`). */
+export function cloudShadowed(mat, cfg = LIVE.render.motion.clouds) {
+  if (mat.userData.nbMotion) return mat;
+  mat.userData.nbMotion = 'clouds';
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = MOTION.time; sh.uniforms.uClouds = MOTION.clouds;
+    sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = `uniform float uTime; uniform float uClouds; varying vec3 vWPos;
+      float nbHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float nbNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(nbHash(i), nbHash(i + vec2(1, 0)), f.x), mix(nbHash(i + vec2(0, 1)), nbHash(i + vec2(1, 1)), f.x), f.y); }
+      ` + sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      vec2 cp = vWPos.xz * ${cfg.scale.toFixed(4)} + vec2(${cfg.wind[0].toFixed(3)}, ${cfg.wind[1].toFixed(3)}) * uTime * ${cfg.speed.toFixed(4)};
+      float cn = nbNoise(cp) * 0.65 + nbNoise(cp * 2.3 + 7.1) * 0.35;
+      float shade = smoothstep(${cfg.cover.toFixed(3)}, ${(cfg.cover + cfg.soft).toFixed(3)}, cn);
+      gl_FragColor.rgb *= 1.0 - shade * ${cfg.strength.toFixed(3)} * uClouds;`);
+  };
+  mat.customProgramCacheKey = () => 'nb-clouds';
+  return mat;
+}
+
+/**
+ * Give a lot view the same ambient motion: cloud shadows on its lawn ('terrain' meshes) and swaying leaves (the
+ * material library's leaves). Patches shared materials once; harmless to call again.
+ */
+export function animateLotView(group, lib) {
+  group?.traverse((o) => { if (o.isMesh && o.name === 'terrain' && o.material?.isMeshStandardMaterial) { cloudShadowed(o.material); o.material.needsUpdate = true; } });
+  for (const m of lib?.leaves || []) { if (!m.userData.nbMotion) { swaying(m); m.needsUpdate = true; } }
+}
+
 function forest(list, rand) {
   const g = new THREE.Group();
   const trunkG = new THREE.CylinderGeometry(0.12, 0.18, 1.6, 7); trunkG.translate(0, 0.8, 0);
   const crownG = new THREE.IcosahedronGeometry(1, 2);
   const trunks = new THREE.InstancedMesh(trunkG, std('#7a5a3f'), list.length);
-  const crowns = new THREE.InstancedMesh(crownG, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 }), list.length * 3);
+  const crowns = new THREE.InstancedMesh(crownG, swaying(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 })), list.length * 3);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
   let k = 0;
   list.forEach(([x, z, sc], i) => {
