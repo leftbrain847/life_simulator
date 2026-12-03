@@ -13,7 +13,7 @@ export const FURNITURE = {
   textureMetres: 1, // procedural textures cover this many metres (box-projected UVs keep texel density even)
   bumpScale: { wood: 0.6, fabric: 1.2, leather: 0.5, brushed: 0.2, tile: 0.8, rug: 1.5 },
   lights: {
-    scale: 7, // catalog light.intensity -> candela
+    scale: 4, // catalog light.intensity -> candela
     max: { phone: 3, desktop: 8 }, // real point lights at once; other lit lamps only glow
     castShadow: false,
     flicker: 0.12, // fire light flicker amount

@@ -19,8 +19,8 @@ export function forgetFurniture(obj) { live.delete(obj); }
 // ---------- shared materials ----------
 const shared = {};
 function sharedMat(name, make) { return shared[name] ||= make(); }
-const flameMat = () => sharedMat('flame', () => new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
-const flameCore = () => sharedMat('flameCore', () => new THREE.MeshBasicMaterial({ color: '#fff1a8', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+const flameMat = () => sharedMat('flame', () => new THREE.MeshBasicMaterial({ color: '#ff7a1a', transparent: true, opacity: 0.88, depthWrite: false, side: THREE.DoubleSide }));
+const flameCore = () => sharedMat('flameCore', () => new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.95, depthWrite: false }));
 const sparkMat = () => sharedMat('spark', () => new THREE.MeshBasicMaterial({ color: '#fff3a0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
 const smokeMat = () => sharedMat('smoke', () => new THREE.MeshStandardMaterial({ color: '#4a4a4a', transparent: true, opacity: 0.45, depthWrite: false, roughness: 1 }));
 const stinkMat = () => sharedMat('stink', () => new THREE.MeshBasicMaterial({ color: '#9bbf4a', transparent: true, opacity: 0.6, depthWrite: false }));
@@ -204,18 +204,22 @@ function applyFire(obj, fire) {
   dropLayer(obj, 'fire');
   if (!fire) return;
   const g = layer(obj, 'fire'), b = bounds(obj);
-  const cone = G('flame', () => new THREE.ConeGeometry(0.09, 0.4, 8, 1, true).translate(0, 0.2, 0));
+  const drop = G('flame', () => new THREE.LatheGeometry([[0, 0], [0.06, 0.02], [0.095, 0.09], [0.09, 0.18], [0.06, 0.3], [0.025, 0.42], [0, 0.5]].map(([r, y]) => new THREE.Vector2(r, y)), 10));
   const flames = [];
-  const nx = Math.max(1, Math.round((b.max.x - b.min.x) / 0.3)), nz = Math.max(1, Math.round((b.max.z - b.min.z) / 0.3));
+  const add = (x, y, z, s, phase) => {
+    const f = new THREE.Mesh(drop, flameMat()); f.position.set(x, y, z); f.userData.base = s; f.userData.phase = phase; f.renderOrder = 3; g.add(f); flames.push(f);
+    const c = new THREE.Mesh(drop, flameCore()); c.position.set(x, y + 0.01, z + 0.02); c.userData.base = s * 0.55; c.userData.phase = phase + 1; c.renderOrder = 4; g.add(c); flames.push(c);
+  };
+  const nx = Math.max(1, Math.round((b.max.x - b.min.x) / 0.35)), nz = Math.max(1, Math.round((b.max.z - b.min.z) / 0.35));
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const x = b.min.x + (i + 0.5) * (b.max.x - b.min.x) / nx, z = b.min.z + (j + 0.5) * (b.max.z - b.min.z) / nz;
-    const f = new THREE.Mesh(cone, flameMat()); f.position.set(x, b.max.y * 0.6, z); f.userData.phase = (i * 7 + j * 3) * 0.37; g.add(f); flames.push(f);
-    const c = new THREE.Mesh(cone, flameCore()); c.position.copy(f.position); c.scale.setScalar(0.55); c.userData.phase = f.userData.phase + 1; g.add(c); flames.push(c);
+    add(x, b.max.y > 1.2 ? b.max.y - 0.06 : b.max.y * (j % 2 ? 0.55 : 0.75), z, 1.1 + ((i + j) % 3) * 0.25, (i * 7 + j * 3) * 0.37);
   }
+  for (let i = 0; i < nx; i++) add(b.min.x + (i + 0.5) * (b.max.x - b.min.x) / nx, Math.min(0.35, b.max.y * 0.3), b.max.z + 0.02, 1.2, i * 1.7);
   const light = new THREE.PointLight('#ff8a3d', 6, 5, 2); light.position.set((b.min.x + b.max.x) / 2, b.max.y + 0.3, (b.min.z + b.max.z) / 2); light.userData.fire = true; g.add(light);
   g.userData.tick = (t) => {
     const s = FURNITURE.anim.flameSpeed;
-    for (const f of flames) { const p = f.userData.phase, base = f.material === flameCore() ? 0.55 : 1; f.scale.set(base * (0.9 + Math.sin(t * s + p) * 0.12), base * (1 + Math.sin(t * s * 1.3 + p * 2) * 0.3 + Math.sin(t * 23 + p) * 0.08), base * (0.9 + Math.cos(t * s + p) * 0.12)); f.rotation.y = t * 2 + p; }
+    for (const f of flames) { const p = f.userData.phase, base = f.userData.base; f.scale.set(base * (0.9 + Math.sin(t * s + p) * 0.12), base * (1 + Math.sin(t * s * 1.3 + p * 2) * 0.3 + Math.sin(t * 23 + p) * 0.08), base * (0.9 + Math.cos(t * s + p) * 0.12)); f.rotation.z = Math.sin(t * 3 + p) * 0.12; }
     light.intensity = 6 * (1 - FURNITURE.lights.flicker + Math.random() * FURNITURE.lights.flicker * 2);
   };
 }
