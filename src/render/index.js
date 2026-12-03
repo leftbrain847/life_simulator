@@ -17,14 +17,20 @@ import { skyAt, hourOf, lightDir } from '../app/daylight.js';
 import { createSky, createLighting, createSurroundings } from './scene.js';
 import { createDollhouseRig, createGestures, bindPointer } from './camera.js';
 import { createPicker } from './pick.js';
+import { placeTransform, objectElevation } from '../content/catalog.js';
+import { visualState, visualKey } from '../app/objview.js';
 
 const LEVEL_H = CONFIG.lot.wallHeight;
 
-/** Where an object's mesh goes in lot space: centred on its rotated footprint, turned rot quarter turns. */
-export function objectPlacement(obj, item) {
-  const [fw, fd] = item?.footprint || [1, 1];
-  const [w, d] = (obj.rot || 0) % 2 ? [fd, fw] : [fw, fd];
-  return { x: obj.x + w / 2, y: (obj.level || 0) * LEVEL_H, z: obj.z + d / 2, rotY: (obj.rot || 0) * Math.PI / 2 };
+/**
+ * Where an object's mesh goes in lot space: the catalog's placeTransform (mesh origin at the footprint's NW corner at
+ * rot 0), lifted onto a surface under it (objectElevation) and up to its level.
+ */
+export function objectPlacement(obj, item, objects = null, catalog = undefined) {
+  const it = item?.footprint ? item : { ...item, footprint: [1, 1] };
+  const { px, pz, ry } = placeTransform(it, obj.x, obj.z, obj.rot || 0);
+  let lift = 0; try { lift = objects ? objectElevation(it, obj, objects, catalog) : 0; } catch { lift = 0; }
+  return { x: px, y: (obj.level || 0) * LEVEL_H + lift, z: pz, rotY: ry };
 }
 
 export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules, quality = 'auto' } = {}) {
@@ -52,7 +58,10 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
 
   // lamps: a small pool of warm point lights moved to the lamp objects nearest the camera's focus at night
   const lamps = [];
-  for (let i = 0; i < LIVE.render.maxLampLights[device]; i++) { const l = new THREE.PointLight('#ffc98a', 0, 7, 1.6); l.castShadow = false; scene.add(l); lamps.push(l); }
+  // the furniture module may light its own lamps (setLightBudget); then this pool only serves lamps it does not own
+  const ownLamps = typeof M.furniture.setLightBudget === 'function';
+  if (ownLamps) M.furniture.setLightBudget(LIVE.render.maxLampLights[device]);
+  for (let i = 0; i < (ownLamps ? 0 : LIVE.render.maxLampLights[device]); i++) { const l = new THREE.PointLight('#ffc98a', 0, 7, 1.6); l.castShadow = false; scene.add(l); lamps.push(l); }
   // the selection ring under the selected neighbor (soft, on the ground, no marker over heads)
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.48, 40), new THREE.MeshBasicMaterial({ color: LIVE.render.selectRing, transparent: true, opacity: 0.85, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.renderOrder = 2; ring.visible = false; scene.add(ring);
@@ -106,18 +115,19 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
 
   // ------------------------------------------------------------------ objects
   function objectKey(o) { return `${o.item}|${o.x}|${o.z}|${o.rot}|${o.level || 0}|${o.color || 0}`; }
-  function syncObjects(list) {
+  function itemOf(world, o) { return M.sim?.itemOf?.(world, o) || M.catalogById[o.item] || null; }
+  function syncObjects(world, list, night) {
     const seen = new Set();
     for (const o of list) {
       seen.add(o.id);
       const key = objectKey(o); let rec = objects.get(o.id);
-      if (rec && rec.sig !== key) { objRoot.remove(rec.group); disposeGroup(rec.group); rec = null; }
+      if (rec && rec.sig !== key) { objRoot.remove(rec.group); M.furniture.forgetFurniture?.(rec.group); disposeGroup(rec.group); rec = null; }
       if (!rec) {
-        const item = M.catalogById[o.item];
-        let group;
-        try { group = item ? M.furniture.buildFurniture(item, { color: o.color || 0, device }) : null; } catch (err) { console.warn('furniture', o.item, err); }
+        const item = itemOf(world, o);
+        let group = null;
+        if (item && !item.virtual) { try { group = M.furniture.buildFurniture(item, { color: o.color || 0, device }); } catch (err) { console.warn('furniture', o.item, err); } }
         if (!group) group = fallbackBox(item);
-        const p = M.furniture.objectPlacement ? M.furniture.objectPlacement(o, item) : objectPlacement(o, item);
+        const p = objectPlacement(o, item, list, M.catalogById);
         group.position.set(p.x, p.y, p.z); group.rotation.y = p.rotY;
         group.userData.objectId = o.id; group.userData.level = o.level || 0;
         group.traverse((m) => { if (m.isMesh) { m.castShadow = m.castShadow !== false; m.receiveShadow = true; } });
@@ -125,16 +135,20 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
         rec = { group, sig: key, state: '', item };
         objects.set(o.id, rec);
       }
-      const st = JSON.stringify(o.state || {});
-      if (st !== rec.state) { rec.state = st; try { M.furniture.furnitureState?.(rec.group, o.state || {}); } catch { /* the furniture module decides */ } }
+      const vs = visualState(o, rec.item, { night }), st = visualKey(vs);
+      if (st !== rec.state) { rec.state = st; try { M.furniture.furnitureState?.(rec.group, vs, rec.item); } catch (err) { console.warn('furnitureState', o.item, err); } }
       rec.group.visible = (o.level || 0) <= level;
     }
-    for (const [id, rec] of objects) if (!seen.has(id)) { objRoot.remove(rec.group); disposeGroup(rec.group); objects.delete(id); }
+    for (const [id, rec] of objects) if (!seen.has(id)) { objRoot.remove(rec.group); M.furniture.forgetFurniture?.(rec.group); disposeGroup(rec.group); objects.delete(id); }
   }
   function fallbackBox(item) {
     const g = new THREE.Group(); const [fw, fd] = item?.footprint || [1, 1];
+    if (item?.tags?.includes('puddle')) { // the sim's puddle: a flat, glossy splash
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), new THREE.MeshStandardMaterial({ color: LIVE.render.puddle, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.7, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(fw / 2, 0.015, fd / 2); m.receiveShadow = true; m.castShadow = false; g.add(m); return g;
+    }
     const m = new THREE.Mesh(new THREE.BoxGeometry(fw * 0.8, item?.height || 0.8, fd * 0.8), new THREE.MeshStandardMaterial({ color: item?.colors?.[0] || '#bbb' }));
-    m.position.y = (item?.height || 0.8) / 2; g.add(m); return g;
+    m.position.set(fw / 2, (item?.height || 0.8) / 2, fd / 2); g.add(m); return g;
   }
   function disposeGroup(g) { g.traverse((o) => { if (o.geometry && !o.geometry.userData?.shared) o.geometry.dispose?.(); }); }
 
@@ -147,9 +161,9 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       const it = rec.item, tag = it?.tags || [];
       if (!(tag.includes('lamp') || tag.includes('light') || it?.category === 'lighting' || rec.group.userData.light)) continue;
       if (!rec.group.visible) continue;
-      rec.group.getWorldPosition(tmp);
-      const ly = rec.group.userData.light?.y ?? (it?.height ? it.height * 0.85 : 1.4);
-      cands.push({ x: tmp.x, y: tmp.y + ly, z: tmp.z, d: Math.hypot(tmp.x - rig.cur.x, tmp.z - rig.cur.z), color: rec.group.userData.light?.color, on: rec.group.userData.state?.on !== false });
+      const L = rec.group.userData.light || {}, [fw, fd] = it?.footprint || [1, 1];
+      tmp.set(L.x ?? fw / 2, L.y ?? (it?.height ? it.height * 0.85 : 1.4), L.z ?? fd / 2); rec.group.localToWorld(tmp);
+      cands.push({ x: tmp.x, y: tmp.y, z: tmp.z, d: Math.hypot(tmp.x - rig.cur.x, tmp.z - rig.cur.z), color: rec.group.userData.light?.color, on: rec.group.userData.state?.on !== false });
     }
     cands.sort((a, b) => a.d - b.d);
     lamps.forEach((l, i) => { const c = cands.filter((x) => x.on)[i]; if (!c || night < 0.05) { l.intensity = 0; l.visible = false; return; } l.visible = true; l.position.set(c.x, c.y, c.z); l.color.set(c.color || '#ffc98a'); l.intensity = night * 6; });
@@ -185,7 +199,8 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
     get quality() { return q.name; },
     pick(x, y) { return picker.pick(x, y, level); },
     pickGround(x, y) { return picker.pickGround(x, y, level); },
-    pickObject(x, y) { return picker.pickObject(x, y); },
+    /** The id of the object under a screen point, or null (buy mode's contract). */
+    pickObject(x, y) { return picker.pickObject(x, y)?.id ?? null; },
     /** Glide to a neighbor and keep following them (until the player pans). */
     focus(id, follow = true) {
       const at = () => { const f = people.figureOf?.(id); if (f && f.visible) { f.getWorldPosition(tmp); return { x: tmp.x, z: tmp.z, y: tmp.y + LIVE.camera.followHeight }; } return null; };
@@ -226,8 +241,9 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
       // the lot and its contents
       lotView?.update?.(camera);
       if (lotView?.setNight) lotView.setNight(s.night);
-      if (world.objects && lot) syncObjects(Object.values(world.objects).filter((o) => o.lot === lot.id));
-      columns = Object.values(world.neighbors || {}).filter((n) => n.pos && !n.away && n.lot === lot?.id).map((n) => ({ id: n.id, x: n.pos.x, y: (n.pos.level || 0) * LEVEL_H, z: n.pos.z, height: n.age === 'child' ? 1.2 : 1.75 }));
+      if (world.objects && lot) syncObjects(world, Object.values(world.objects).filter((o) => o.lot === lot.id), s.night);
+      M.furniture.animateFurniture?.(performance.now() / 1000, camera);
+      columns = Object.values(world.neighbors || {}).filter((n) => n.pos && !n.away && !n.deceased && (n.at ?? n.lot) === lot?.id).map((n) => ({ id: n.id, x: n.pos.x, y: (n.pos.level || 0) * LEVEL_H, z: n.pos.z, height: n.age === 'child' ? 1.2 : 1.75 }));
       try { people.sync(world, dt); } catch (err) { if (!view._warned) { console.warn('people.sync', err); view._warned = true; } }
       placeLamps(s.night);
       // selection ring

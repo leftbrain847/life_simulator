@@ -32,7 +32,7 @@ function house(id, name, price, ox, oz, W, D, palette) {
     o('fridge_basic', 0, 0), o('stove_basic', 1, 0), o('counter_kitchen', 2, 0), o('sink_kitchen', 3, 0),
     o('table_dining_4', 1, 3), o('chair_dining', 1, 2), o('chair_dining', 2, 4, 2),
     o('sofa_3', 1, D - 2, 2), o('table_coffee', 1, D - 3.6 | 0), o('tv_flat', 1, D - 6 | 0, 0),
-    o('lamp_floor', 0, D - 2), o('plant_floor', mid - ox - 1, 0), o('bookshelf', mid - ox - 1, D - 3, 3),
+    o('lamp_floor', 0, D - 2), o('plant_floor', mid - ox - 1, 0), o('bookshelf', mid - ox - 1, D - 5, 3),
     o('rug_rect', 1, D - 5 | 0), o('stereo', 4, D - 2, 2), o('trash_can', 4, 0),
     o('toilet_basic', mid - ox, 0), o('shower_stall', W - 1, 0), o('sink_kitchen', mid - ox + 1, 0),
     o('bed_double', W - 3, D - 3, 2), o('lamp_floor', W - 1, 5), o('computer_desktop', mid - ox, 5, 1), o('easel', W - 1, D - 1, 3),

@@ -3,7 +3,8 @@
 import { el, esc, setHtml } from './dom.js';
 import { icon, actionIcon } from './icons.js';
 import { portraitSvg, moodFace } from './portrait.js';
-import { clockOf, money, needColor, NEEDS, NEED_LABEL, SKILL_LABEL, moodWord, relWord, relationsOf, skillOf, actionLabel, AGE_LABEL, pretty } from './format.js';
+import { clockOf, money, needColor, NEEDS, NEED_LABEL, SKILL_LABEL, moodWord, relWord, relationsOf, skillOf, AGE_LABEL, pretty, queueItems, careerInfo } from './format.js';
+import { MOODLETS } from '../content/moodlets.js';
 import { LIVE } from '../app/config.js';
 
 const TABS = [['needs', 'bolt', 'Needs'], ['mood', 'smile', 'Mood'], ['skills', 'spark', 'Skills'], ['career', 'briefcase', 'Career'], ['friends', 'people', 'Friends'], ['goals', 'target', 'Goals']];
@@ -150,28 +151,28 @@ export function createHud(host, ctx) {
   }
 
   function moodHtml(n, w) {
-    const ms = [...(n.moodlets || [])].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+    const ms = [...(n.moodlets || [])].map((m) => ({ ...m, label: m.label || MOODLETS[m.id]?.label, text: m.text || MOODLETS[m.id]?.text })).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
     const left = (m) => { const mins = (m.until ?? Infinity) - w.t; if (!Number.isFinite(mins)) return ''; return mins >= 60 ? `${Math.round(mins / 60)} h left` : `${Math.max(1, Math.round(mins))} min left`; };
     return `<div class="nb-moodrow">${moodFace(n.mood, 44)}<div class="nb-grow"><div class="mw">${moodWord(n.mood)}</div><div class="nb-moodmeter"><i style="left:${(n.mood + 100) / 2}%"></i></div></div></div>
-      <div class="nb-moodlets">${ms.length ? ms.map((m) => `<div class="nb-moodlet ${m.amount >= 0 ? 'pos' : 'neg'}"><div><div>${esc(m.label || pretty(m.id))}</div><small>${left(m)}</small></div><b>${m.amount > 0 ? '+' : ''}${Math.round(m.amount)}</b></div>`).join('') : '<div class="nb-empty">No strong feelings right now.</div>'}</div>
+      <div class="nb-moodlets">${ms.length ? ms.map((m) => `<div class="nb-moodlet ${m.amount >= 0 ? 'pos' : 'neg'}" title="${esc(m.text || '')}"><div><div>${esc(m.label || pretty(m.id))}</div><small>${left(m)}</small></div><b>${m.amount > 0 ? '+' : ''}${Math.round(m.amount)}</b></div>`).join('') : '<div class="nb-empty">No strong feelings right now.</div>'}</div>
       <div class="nb-traits">${(n.traits || []).map((t) => `<span class="nb-trait">${esc(pretty(t))}</span>`).join('')}</div>`;
   }
   function skillsHtml(n) {
     const sk = Object.entries(n.skills || {});
     if (!sk.length) return '<div class="nb-empty">No skills yet.</div>';
-    return sk.map(([k, v]) => { const s = skillOf(v); return `<div class="nb-skill"><span>${esc(SKILL_LABEL[k] || pretty(k))}</span><div class="nb-pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < s.level ? 'on' : i === s.level && s.progress > 0 ? 'part' : ''}" style="--p:${Math.round(s.progress * 100)}%"></i>`).join('')}</div><b>${s.level}</b></div>`; }).join('');
+    return sk.map(([k, v]) => { const s = skillOf(v); return `<div class="nb-skill"><span>${esc(ctx.sim?.skillLabel?.(k) || SKILL_LABEL[k] || pretty(k))}</span><div class="nb-pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < s.level ? 'on' : i === s.level && s.progress > 0 ? 'part' : ''}" style="--p:${Math.round(s.progress * 100)}%"></i>`).join('')}</div><b>${s.level}</b></div>`; }).join('');
   }
-  function careerHtml(n) {
-    const c = n.career;
+  function careerHtml(n, w) {
+    const c = careerInfo(typeof ctx.sim?.careerOf === 'function' ? ctx.sim.careerOf(w, n.id) : n.career);
     if (!c) return `<div class="nb-empty">${n.age === 'child' || n.age === 'teen' ? 'Goes to school on weekdays.' : 'No job yet. Look for one on a computer or in the paper.'}</div>`;
-    const hours = c.hours ? `${fmtHour(c.hours[0])} – ${fmtHour(c.hours[1])}` : c.schedule || '';
-    const days = c.days ? c.days.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d % 7]).join(' ') : '';
-    const perf = Math.max(-100, Math.min(100, c.performance || 0));
-    return `<div class="nb-career"><div class="job"><div class="ji">${icon('briefcase')}</div><div><b>${esc(c.title || pretty(c.id))}</b><small>${esc(pretty(c.track || c.id))} · Level ${c.level ?? 1}</small></div></div>
-      ${hours ? `<div class="nb-kv"><span>Hours</span>${hours}</div>` : ''}${days ? `<div class="nb-kv"><span>Days</span>${days}</div>` : ''}
+    const hours = c.from != null && c.to != null ? `${fmtHour(c.from)} – ${fmtHour(c.to)}` : '';
+    const perf = c.performance;
+    return `<div class="nb-career"><div class="job"><div class="ji">${icon('briefcase')}</div><div><b>${esc(c.title)}</b><small>${esc(c.track)} · Level ${c.level}</small></div></div>
+      ${hours ? `<div class="nb-kv"><span>Hours</span>${hours}</div>` : ''}${c.days ? `<div class="nb-kv"><span>Days</span>${c.days}</div>` : ''}
       ${c.pay != null ? `<div class="nb-kv"><span>Pay</span>${money(c.pay)} a shift</div>` : ''}
       <div class="nb-kv"><span>Performance</span>${perf > 50 ? 'Excellent' : perf > 15 ? 'Good' : perf > -15 ? 'Steady' : 'Slipping'}</div>
       <div class="nb-perf"><i style="left:${(perf + 100) / 2}%"></i></div>
+      ${c.next ? `<div class="nb-kv"><span>Next</span>${esc(c.next.title)}${c.next.ready ? ' · ready' : ''}</div>${(c.next.needs || []).map((r) => `<div class="nb-kv"><span>${r.done ? icon('check') : '·'}</span>${esc(r.text)}</div>`).join('')}` : ''}
       ${n.away ? `<div class="nb-kv"><span>Back at</span>${clockOf(n.away.until).time} ${clockOf(n.away.until).ampm}</div>` : ''}</div>`;
   }
   function friendsHtml(n, w) {
@@ -181,11 +182,15 @@ export function createHud(host, ctx) {
     return `<div class="nb-rels">${rs.map((r) => { const o = w.neighbors[r.other]; return `<div class="nb-rel">${portraitSvg(o, 38)}<div class="rn"><b>${esc(o.first)} ${esc(o.last || '')}</b><small>${relWord(r)}</small></div><div class="rb">${bar(r.friendship, 'f')}${r.romance ? `<div class="nb-relbar r"><i style="left:0;width:${Math.max(0, r.romance)}%"></i></div>` : ''}</div></div>`; }).join('')}</div>`;
   }
   function goalsHtml(n, w) {
-    const wants = n.wants || [];
-    const pts = n.rewardPoints ?? n.points ?? w.households[n.household]?.rewardPoints;
+    const asp = typeof ctx.sim?.aspirationOf === 'function' ? ctx.sim.aspirationOf(w, n.id) : null;
+    const wants = asp?.wants || n.wants || [];
+    const pts = asp?.points ?? n.rewardPoints ?? n.points ?? w.households[n.household]?.rewardPoints;
+    const aspName = asp?.label || ASP_LABEL[n.aspiration] || pretty(n.aspiration || 'none');
+    const wish = asp?.wish ? asp.wish.text : n.lifetimeWish ? (n.lifetimeWish.label || pretty(n.lifetimeWish.id || n.lifetimeWish)) : '';
     return `${pts != null ? `<div class="nb-row" style="margin-bottom:10px"><span class="nb-grow" style="font-weight:800">Wants</span><span class="nb-points">${icon('star')} ${Math.round(pts)} points</span></div>` : ''}
-      <div class="nb-wants">${wants.length ? wants.map((x) => `<div class="nb-want">${esc(x.label || pretty(x.id))}<b>${icon('star')} ${x.points ?? ''}</b></div>`).join('') : '<div class="nb-empty">No wants right now.</div>'}</div>
-      <div class="nb-asp"><div class="ai">${icon('target')}</div><div><b>${esc(ASP_LABEL[n.aspiration] || pretty(n.aspiration || 'none'))}</b><small>${n.lifetimeWish ? 'Lifetime wish: ' + esc(n.lifetimeWish.label || pretty(n.lifetimeWish.id || n.lifetimeWish)) : 'Aspiration'}</small></div></div>`;
+      <div class="nb-wants">${wants.length ? wants.map((x) => `<div class="nb-want">${esc(x.text || x.label || pretty(x.id))}<b>${icon('star')} ${x.points ?? ''}</b></div>`).join('') : '<div class="nb-empty">No wants right now.</div>'}</div>
+      <div class="nb-asp"><div class="ai">${icon('target')}</div><div><b>${esc(aspName)}</b><small>${wish ? 'Lifetime wish: ' + esc(wish) + (asp?.wish?.done ? ' (done!)' : '') : esc(asp?.desc || 'Aspiration')}</small></div></div>
+      ${asp?.milestones?.length ? `<div class="nb-wants">${asp.milestones.map((m) => `<div class="nb-want ${m.done ? 'done' : ''}">${m.done ? icon('check') + ' ' : ''}${esc(m.text)}<b>${icon('star')} ${m.points}</b></div>`).join('')}</div>` : ''}`;
   }
   const fmtHour = (h) => { const c = clockOf(h * 60); return `${c.time} ${c.ampm}`; };
 
@@ -195,13 +200,13 @@ export function createHud(host, ctx) {
       if (sig !== queueSig) { queueSig = sig; queueEl.innerHTML = n ? `<div class="nb-card" style="padding:10px 14px;font-weight:800;display:flex;gap:8px;align-items:center">${icon('briefcase')} At ${n.away.kind === 'school' ? 'school' : 'work'} until ${clockOf(n.away.until).time} ${clockOf(n.away.until).ampm}</div>` : ''; }
       return;
     }
-    const items = [...(n.action ? [n.action] : []), ...(n.queue || [])];
-    const sig = items.map((a) => `${a.interaction}:${a.target?.id ?? ''}:${a.anim}:${a.auto ? 1 : 0}`).join(',');
+    const items = queueItems(ctx.world(), n, ctx.sim);
+    const sig = items.map((a) => `${a.id}:${a.label}:${a.current ? 1 : 0}:${a.auto ? 1 : 0}`).join(',');
     if (sig !== queueSig) {
       queueSig = sig;
-      queueEl.innerHTML = items.map((a, i) => `<button class="nb-qi ${i === 0 && n.action ? 'cur' : ''} ${a.auto ? 'auto' : ''}" data-q="${i}" title="${esc(actionLabel(a))} (tap to cancel)">${i === 0 && n.action ? `<span class="nb-qlabel">${esc(actionLabel(a))}</span>` : ''}${icon(actionIcon(a))}${i === 0 && n.action ? '<span class="bar"><i></i></span>' : ''}<span class="x">${icon('close')}</span></button>`).join('');
+      queueEl.innerHTML = items.map((a, i) => `<button class="nb-qi ${a.current ? 'cur' : ''} ${a.auto ? 'auto' : ''}" data-q="${i}" ${a.cancellable ? '' : 'disabled'} title="${esc(a.label)}${a.cancellable ? ' (tap to cancel)' : ''}">${a.current ? `<span class="nb-qlabel">${esc(a.label)}</span>` : ''}${icon(actionIcon({ interaction: a.id, anim: a.anim }))}${a.current ? '<span class="bar"><i></i></span>' : ''}${a.cancellable ? `<span class="x">${icon('close')}</span>` : ''}</button>`).join('');
     }
-    const bar = queueEl.querySelector('.bar i'); if (bar && n.action) bar.style.width = `${Math.round((n.action.phase === 'walk' ? 0 : n.action.progress || 0) * 100)}%`;
+    const bar = queueEl.querySelector('.bar i'); if (bar && items[0]?.current) bar.style.width = `${Math.round(items[0].progress * 100)}%`;
   }
 
   function refresh(force = false) {
@@ -213,7 +218,7 @@ export function createHud(host, ctx) {
     root.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     if (sheet.classList.contains('collapsed') && !force) return;
     if (tab === 'needs') drawNeeds(n);
-    else { needsBuilt = null; setHtml(body, tab === 'mood' ? moodHtml(n, w) : tab === 'skills' ? skillsHtml(n) : tab === 'career' ? careerHtml(n) : tab === 'friends' ? friendsHtml(n, w) : goalsHtml(n, w)); }
+    else { needsBuilt = null; setHtml(body, tab === 'mood' ? moodHtml(n, w) : tab === 'skills' ? skillsHtml(n) : tab === 'career' ? careerHtml(n, w) : tab === 'friends' ? friendsHtml(n, w) : goalsHtml(n, w)); }
   }
 
   // ---------------------------------------------------------------- toasts and log

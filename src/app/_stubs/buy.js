@@ -10,13 +10,13 @@ export function openBuyMode(ctx) {
     const b = e.target.closest('[data-id]'); if (b) { pick = ctx.catalog.find((c) => c.id === b.dataset.id); el.querySelectorAll('.nb-stub-item').forEach((x) => x.classList.toggle('on', x === b)); }
     if (e.target.closest('[data-a=rot]')) { rot = (rot + 1) % 4; show(); }
   });
-  const show = () => { if (!pick || !at) return ctx.view.ghost(null); const fp = rot % 2 ? [pick.footprint[1], pick.footprint[0]] : pick.footprint; const x = Math.round(at.x - fp[0] / 2), z = Math.round(at.z - fp[1] / 2); at.tx = x; at.tz = z; at.ok = ctx.lotApi.canPlace(ctx.lot, ctx.objects(), pick, x, z, rot, 0).ok && ctx.funds() >= pick.price; ctx.view.ghost(pick, x, z, rot, at.ok); };
+  const show = () => { if (!pick || !at) return ctx.view.ghost(null); const fp = rot % 2 ? [pick.footprint[1], pick.footprint[0]] : pick.footprint; const x = Math.round(at.x - fp[0] / 2), z = Math.round(at.z - fp[1] / 2); at.tx = x; at.tz = z; at.ok = ctx.lotApi.canPlace(ctx.lot, (typeof ctx.objects === 'function' ? ctx.objects() : ctx.objects), pick, x, z, rot, 0).ok && ctx.funds() >= pick.price; ctx.view.ghost(pick, x, z, rot, at.ok); };
   const move = (e) => { if (!pick) return; const g = ctx.view.pickGround(e.clientX, e.clientY); if (g) { at = g; show(); } };
   const tap = (e) => {
     if (e.target !== ctx.canvas) return;
     if (pick) { move(e); if (at?.ok && ctx.spend(pick.price, pick.name)) { ctx.addObject({ item: pick.id, x: at.tx, z: at.tz, rot, level: 0, color: 0, state: {} }); ctx.notify(`Bought ${pick.name}.`); } return; }
     const hit = ctx.view.pick(e.clientX, e.clientY);
-    if (hit.kind === 'object') { const o = ctx.objects().find((x) => x.id === hit.id); const it = o && ctx.catalog.find((c) => c.id === o.item); if (it) { ctx.removeObject(o.id); ctx.refund(Math.round(it.price * 0.7)); ctx.notify(`Sold ${it.name} for $${Math.round(it.price * 0.7)}.`); } }
+    if (hit.kind === 'object') { const o = (typeof ctx.objects === 'function' ? ctx.objects() : ctx.objects).find((x) => x.id === hit.id); const it = o && ctx.catalog.find((c) => c.id === o.item); if (it) { ctx.removeObject(o.id); ctx.refund(Math.round(it.price * 0.7)); ctx.notify(`Sold ${it.name} for $${Math.round(it.price * 0.7)}.`); } }
   };
   const key = (e) => { if (e.key === 'r' || e.key === 'R') { rot = (rot + 1) % 4; show(); } if (e.key === 'Escape') { pick = null; ctx.view.ghost(null); } };
   ctx.canvas.addEventListener('pointermove', move); ctx.canvas.addEventListener('click', tap); addEventListener('keydown', key);

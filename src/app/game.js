@@ -26,16 +26,21 @@ export const EMPTY_LOTS = [
 
 function addLot(world, lot, objects = [], sim) {
   world.lots[lot.id] = lot;
-  for (const o of objects) {
-    const obj = { ...o, lot: lot.id, level: o.level || 0, rot: o.rot || 0, color: o.color || 0, state: o.state || {} };
-    if (typeof sim.placeObject === 'function') sim.placeObject(world, obj);
-    else { const id = obj.id && !world.objects[obj.id] ? obj.id : `o${world.nextId++}`; world.objects[id] = { ...obj, id }; }
-  }
+  sim.touchLot?.(world, lot.id); // the sim caches paths and rooms per lot revision
+  for (const o of objects) addObjectTo(world, sim, { ...o, lot: lot.id });
+}
+
+/** Put an object on a lot through the sim (addObject, or the older placeObject), else directly. Returns its id. */
+export function addObjectTo(world, sim, o) {
+  const obj = { ...o, level: o.level || 0, rot: o.rot || 0, color: o.color || 0, state: o.state || {} };
+  if (typeof sim.addObject === 'function') return sim.addObject(world, obj);
+  if (typeof sim.placeObject === 'function') return sim.placeObject(world, obj);
+  const id = obj.id && !world.objects[obj.id] ? obj.id : `o${world.nextId++}`; world.objects[id] = { ...obj, id }; return id;
 }
 
 /** A new game: a world with the street's lots and the premade households moved in. */
-export function newGame({ sim, lotApi, seed = LIVE.start.seed }) {
-  const world = sim.createWorld({ seed });
+export function newGame({ sim, lotApi, catalog = null, seed = LIVE.start.seed }) {
+  const world = sim.createWorld(catalog ? { seed, catalog } : { seed });
   const homes = lotApi.starterHomes().map((h) => ({ lot: h.lot || h, objects: h.objects || h.lot?.objects || [] }));
   const empties = EMPTY_LOTS.map((e) => ({ ...lotApi.emptyLot({ id: e.id, w: e.w, d: e.d }), id: e.id, name: e.name, price: e.price }));
   const order = [];
@@ -46,6 +51,7 @@ export function newGame({ sim, lotApi, seed = LIVE.start.seed }) {
   const street = order.map((o) => o.lot.id);
   // the premade households take the first homes; the rest stay for sale
   PREMADE.forEach((h, i) => { if (homes[i]) sim.addHousehold(world, { name: h.name, funds: h.funds, members: h.members.map((m) => ({ ...m })), lot: homes[i].lot.id }); });
+  world.active = null; // nobody is played until the player picks a household (the sim makes the first one active)
   world.speed = 1;
   if (!world.options) world.options = { autonomy: true, aging: true };
   return { world, app: { street, active: null, camera: null, version: 1 } };
@@ -85,6 +91,7 @@ export function moveInNew(world, app, sim, { name, members }, lotId, startFunds 
   if (price > startFunds) return { ok: false, reason: `Costs $${price}, the household has $${startFunds}` };
   const hid = sim.addHousehold(world, { name, funds: startFunds - price, members, lot: lotId });
   app.active = { household: hid, lot: lotId };
+  sim.setActiveHousehold?.(world, hid);
   return { ok: true, householdId: hid };
 }
 
@@ -92,7 +99,10 @@ export function moveInNew(world, app, sim, { name, members }, lotId, startFunds 
 export function membersOf(world, hid) { return (world.households[hid]?.members || []).map((id) => world.neighbors[id]).filter(Boolean); }
 
 /** Neighbors to draw on a lot: everyone whose lot is this one (the household and any visitors), not away. */
-export function onLot(world, lotId) { return Object.values(world.neighbors).filter((n) => n.lot === lotId && !n.away && !n.dead).map((n) => n.id); }
+export function onLot(world, lotId) { return Object.values(world.neighbors).filter((n) => whereIs(n) === lotId && !n.away && !n.dead && !n.deceased).map((n) => n.id); }
+
+/** The lot a neighbor is on now: the sim's `at` (visitors included), else their home `lot`. */
+export const whereIs = (n) => (n.at !== undefined ? n.at : n.lot);
 
 /** Spend from the household's funds; false (and nothing spent) when it can't afford it. */
 export function spend(world, hid, amount) {
@@ -109,4 +119,30 @@ export function objectsOn(world, lotId) { return Object.values(world.objects).fi
 export function saveMeta(world, app, savedAt) {
   const h = app.active ? world.households[app.active.household] : null;
   return { name: h ? `The ${h.name} household` : 'Neighborhood', household: h?.id || null, t: world.t, savedAt };
+}
+
+/**
+ * Make the sim's objects on a lot match a list edited by buy or build mode (which edit a plain array in place):
+ * new ids are added, missing ones removed (anyone using them stops), changed place, turn, level or colour moved.
+ * Goes through the sim so its lot caches stay right. Returns { added, removed, moved } id lists.
+ */
+export function syncLotObjects(world, sim, lotId, list) {
+  const out = { added: [], removed: [], moved: [] };
+  const want = new Map(list.map((o) => [o.id, o]));
+  for (const o of objectsOn(world, lotId)) {
+    if (want.has(o.id)) continue;
+    if (typeof sim.removeObject === 'function') sim.removeObject(world, o.id); else delete world.objects[o.id];
+    out.removed.push(o.id);
+  }
+  for (const o of list) {
+    const cur = world.objects[o.id];
+    if (!cur) { const id = addObjectTo(world, sim, { ...o, lot: lotId }); o.id = id; out.added.push(id); continue; }
+    if (cur.x === o.x && cur.z === o.z && (cur.rot || 0) === (o.rot || 0) && (cur.level || 0) === (o.level || 0) && (cur.color || 0) === (o.color || 0)) continue;
+    const to = { x: o.x, z: o.z, rot: o.rot || 0, level: o.level || 0 };
+    if (typeof sim.moveObject === 'function') sim.moveObject(world, o.id, to); else Object.assign(cur, to);
+    cur.color = o.color || 0;
+    out.moved.push(o.id);
+  }
+  if (out.added.length + out.removed.length + out.moved.length) sim.touchLot?.(world, lotId);
+  return out;
 }

@@ -57,6 +57,7 @@ export const LIVE = {
     shadowSpan: 26, // m: half-size of the sun's shadow box around the focus
     maxLampLights: { phone: 2, desktop: 6 },
     ghost: { ok: '#5fd39a', bad: '#ff6b6b', opacity: 0.45 },
+    puddle: '#8fc8e8', // the sim's puddles (they have no furniture mesh)
     selectRing: '#ffd25e',
   },
   // the sky and sun through the day: keyframes by hour, colours blend between them
@@ -80,6 +81,16 @@ export const LIVE = {
     doorColors: ['#2f5d62', '#9c3d2e', '#2d3e5c', '#c58b2a', '#3d5a3a'],
     treeGreens: ['#5f9e4a', '#4f8f45', '#77b05a', '#6aa04f'],
     lawn: '#6fae4f',
+  },
+  // how sim object state shows on furniture (src/app/objview.js)
+  objects: {
+    lampsOnAt: 0.35, // night factor at which lamps switch on
+    screenTags: ['tv', 'computer', 'stereo', 'game_console'], // on while someone uses them
+    waterTags: ['shower', 'bathtub', 'sink'], // water runs while someone uses them
+    cookTags: ['stove'],
+    lampTags: ['lamp'],
+    bedTags: ['bed', 'bunk'], // unmade while someone is in it
+    dirtyAt: 60, // object dirt (0..100) above this shows as dirty
   },
   sound: {
     master: 0.6,

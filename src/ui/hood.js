@@ -82,7 +82,7 @@ export function showHood(host, opts) {
 
   root.innerHTML = `<div class="nb-hood-top nb-card" style="margin:calc(8px + var(--sat)) 8px 0;border-radius:18px;padding-top:10px">
       <button class="nb-iconbtn" data-a="back" aria-label="Back" style="box-shadow:none">${icon('back')}</button>
-      <div class="nb-grow"><h1>${esc(opts.streetName || 'Linden Row')}</h1><p>${Object.keys(world.households).length} households · ${forSale.size} lots for sale</p></div>
+      <div class="nb-grow"><h1>${esc(opts.streetName || 'Linden Row')}</h1><p>${Object.values(world.households).filter((h) => h.lot).length} households · ${forSale.size} lots for sale</p></div>
     </div>
     <div class="nb-hood-map"></div>
     <div class="nb-hood-bar">${opts.choosing ? `<button class="nb-btn ghost nb-card" data-a="cancelchoose">${icon('close')} Cancel</button>` : `<button class="nb-btn primary big" data-a="create">${icon('plus')} New household</button>`}</div>

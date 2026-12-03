@@ -63,3 +63,34 @@ export function eventsFor(events, memberIds, householdId) {
 
 /** Ages as words. */
 export const AGE_LABEL = { baby: 'Baby', toddler: 'Toddler', child: 'Child', teen: 'Teen', young: 'Young adult', adult: 'Adult', elder: 'Elder' };
+
+/**
+ * The action queue to show: the sim's queueOf when it has one ({ label, id, current, progress, cancellable, by }),
+ * else read from the neighbor (action + queue). Each item: { label, id, current, progress, cancellable, auto, anim }.
+ */
+export function queueItems(world, n, sim = null) {
+  if (!n) return [];
+  if (typeof sim?.queueOf === 'function') {
+    return sim.queueOf(world, n.id).map((q) => ({ label: q.label || pretty(q.id), id: q.id, current: !!q.current, progress: q.progress || 0, cancellable: q.cancellable !== false, auto: q.by === 'self' || q.by === 'auto' || !!q.auto, anim: q.anim }));
+  }
+  const items = [...(n.action ? [{ ...n.action, current: true }] : []), ...(n.queue || [])];
+  return items.map((a) => ({ label: actionLabel(a), id: a.interaction || a.id, current: !!a.current, progress: a.current ? (a.phase === 'walk' ? 0 : a.progress || 0) : 0, cancellable: true, auto: !!a.auto, anim: a.anim }));
+}
+
+const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; // the sim's day 0 is a Monday
+
+/**
+ * A job for the career tab from the sim's careerOf ({ title, track, level, pay (per hour), hours, start, days,
+ * performance, dailyPay, next }) or a bare { title, hours: [from, to], pay } record.
+ * Returns { title, track, level, from, to, days: 'Mon Tue ...', pay (a shift), performance, next }.
+ */
+export function careerInfo(c) {
+  if (!c) return null;
+  const from = Array.isArray(c.hours) ? c.hours[0] : c.start ?? null;
+  const to = Array.isArray(c.hours) ? c.hours[1] : c.start != null && c.hours != null ? c.start + c.hours : null;
+  return {
+    title: c.title || pretty(c.id || ''), track: c.track || pretty(c.id || ''), level: c.level ?? 1, from, to,
+    days: Array.isArray(c.days) ? c.days.map((d) => WEEKDAY_SHORT[((d % 7) + 7) % 7]).join(' ') : '',
+    pay: c.dailyPay ?? c.pay ?? null, performance: Math.max(-100, Math.min(100, c.performance || 0)), next: c.next || null,
+  };
+}
