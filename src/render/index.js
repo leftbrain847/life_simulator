@@ -36,6 +36,7 @@ export function objectPlacement(obj, item, objects = null, catalog = undefined) 
 export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules, quality = 'auto' } = {}) {
   const M = modules; // { lotView, furniture, people, catalogById }
   if (M.levelHeight) LEVEL_H = M.levelHeight;
+  const walls0 = 'cutaway'; // the walls a view starts with (main.js sets them again on a new lot)
   const canvas = document.createElement('canvas'); canvas.className = 'nb-canvas'; host.appendChild(canvas);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -45,6 +46,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(LIVE.camera.fov, 1, LIVE.camera.near, LIVE.camera.far);
   const rig = createDollhouseRig(LIVE.camera);
+  rig.setWalls(walls0);
   const gestures = createGestures(rig, LIVE.camera);
   const sky = createSky(scene);
   let q = resolveQuality(quality, device);
@@ -55,7 +57,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
   const objRoot = new THREE.Group(); objRoot.name = 'objects'; scene.add(objRoot);
   const people = M.people.createPeople(scene, { base: LIVE.render.assets, device, levelHeight: LEVEL_H });
   const objects = new Map(); // id -> { group, sig, state }
-  let lotView = null, lot = null, level = 0, walls = 'cutaway', composer = null, selected = null, w = 1, h = 1;
+  let lotView = null, lot = null, level = 0, walls = walls0, composer = null, selected = null, w = 1, h = 1;
 
   // lamps: a small pool of warm point lights moved to the lamp objects nearest the camera's focus at night
   const lamps = [];
@@ -201,7 +203,7 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
     lotChanged(l) { lot = l; },
     refreshLot() { animateLotView(lotView?.group, M.materialsFor?.(device)); lotView?.rebuild?.(lot); lotView?.setWalls?.(walls); lotView?.setLevel?.(level); },
     setObjects(objs) { syncObjects(curWorld, objs); },
-    setWalls(m) { walls = m; lotView?.setWalls?.(m); },
+    setWalls(m) { walls = m; lotView?.setWalls?.(m); rig.setWalls(m); },
     get walls() { return walls; },
     setLevel(n) { level = n; lotView?.setLevel?.(n); for (const rec of objects.values()) rec.group.visible = rec.group.userData.level <= n; },
     get level() { return level; },

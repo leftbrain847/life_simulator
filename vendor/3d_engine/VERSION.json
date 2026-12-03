@@ -1,8 +1,8 @@
 {
   "engine": "3d_engine",
-  "version": "0.19.1",
-  "commit": "9088909bd31d8157e93acab75726fe9b86de487c",
-  "branch": "main",
+  "version": "0.20.0",
+  "commit": "c92a5b0874c2e24bca3f0e76cbda6c698c1bb981",
+  "branch": "claude/sims-clone-life-simulator-kqglr6",
   "dirty": false,
   "kits": [
     "1924",
@@ -13,7 +13,7 @@
     "soccer"
   ],
   "files": {
-    "README.md": "cfa6f0869c93887da138dc7cdd276932bd9539c314bef169317448f576052d6e",
+    "README.md": "177c7265ca99fc9584d85b8835aa1df79813089caed6bede712567e22c5dc79a",
     "asset_urls.js": "1dfcb939e60a81e590bee366745e561b7d6317938b2301e843e8263f7daa6208",
     "broadcast.js": "e5f0705e4dc9b0e44a4a404dd16d50bff03a649cdcb326021ca017a010881293",
     "budget.js": "b9ceda8b6c0760e7419ead10961be9d0adb73f95b82e24ed77d63387fee124f4",
@@ -26,6 +26,7 @@
     "content.js": "46d4f6725c414de2b1a272c01180b4099d8a3f367247f341b50211307709a6cf",
     "core.js": "0075c67f8dc653555367f7fad814df01da9f610b440410b4f5667d5be2cd4658",
     "defaults.js": "701f338577ec3bb96accc238565b6348fe13e06b5319fd57ff85b63422598b34",
+    "dollhouse_camera.js": "9dcfa04c5ec34b549de99fcd962ab589d9dab1ecb5ec3ebcd0ac5d47204c7f10",
     "face_render.js": "8cbf90f5f872af7077a968b698c92179859012bd3dd623f9038b561831bfcc63",
     "faces.js": "b01dd1a97d29f630a535d5f32f46010973aa3e500db8d1ce4703ed8f4f6b397f",
     "field_plan.js": "029902cd0c219225969b2600b100211adc129937c475fff43e518fa6f7349e90",
@@ -37,7 +38,7 @@
     "furniture_state.js": "2ce615f64acecc880a2325faf37120d9bb6f439f264df52361b803afb99c539a",
     "gear.js": "da50757934a27e4734ea1c55db17c92a01f047084aa788086bb1034aa2234c59",
     "gltf.js": "07d6110f2f0c8401565b426b1246b1e8288384045dfcc77bd3fa719c7acec993",
-    "index.js": "90e6f477c803ee4edc3d137c226421487424b0edcd854105c52f39fc98b2454d",
+    "index.js": "2a0e10175eac05036b461eedae73892ffd0c9c37107c128dcf4fcd97024c1158",
     "interiors.js": "e693d61dc71af593e29d571334d161aa9792a363955f2e0b9647e30da8f871cb",
     "kits/1924/colors.js": "10c50cca16cc34ccb60037a0ad0097d6f1a0ffb093fc01dac423284b215762b0",
     "kits/1924/index.js": "28070089c00737482d765f7169fb2e66a951268b75ed043bcf915e854b400ce3",
