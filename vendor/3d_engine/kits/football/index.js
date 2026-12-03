@@ -1,0 +1,4 @@
+// Stub: kit 'football' was left out when vendoring. Every export is here so imports link, and loading it throws.
+throw new Error("3d_engine: kit 'football' was not vendored into this game (vendored kits: 1924). Add it to \"3d_engine\".kits in the game's package.json (or pass --kits=1924,football) and re-run node scripts/vendor.mjs from the engine.");
+export let BODY_MORPH_CONTROLS, BODY_TYPES, DEFAULT_UNIFORM, FOOTBALL_ACTIONS, FOOTBALL_ACTION_LABELS, FOOTBALL_CAMERA, HELMET, MOTION_POINTS, OUTFIT, POSITION_BODY, SKIN_TONES, UNIFORM_CHOICES, UNIFORM_LIMITS, bodySpec, buildCap, buildHelmet, footballAtlas, footballGarments, footballKit, footballMaterial, footballMotionTable, footballOutfit, footballPieces, footballPortraitOutfit, footballPrints, helmetDecalItems, helmetPaint, helmetRadii, playFraming, stripeBands, validatePlayer, validateUniform, withUniformDefaults;
+export default undefined;
