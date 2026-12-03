@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Create-a-Neighbor preview</title>
+<style>html,body{margin:0;height:100%;font:14px system-ui;background:#f3ece2}#out{position:fixed;inset:20px;overflow:auto;white-space:pre-wrap;font:12px ui-monospace,monospace}</style></head><body>
+<pre id="out"></pre>
+<script type="module">
+// Create-a-Neighbor on its own. ?family=1 opens a household of four (partners, two children by genetics);
+// ?tab=body|face|hair|clothes|personality ?member=n ?occasion=formal ?seed=n. window.done once the stage has drawn.
+import { openCreator } from '../src/creator/index.js';
+import { STUB_CONTENT } from '../src/creator/_stubs.js';
+import { makeRng, newMember, childOf, toHousehold, setRelation } from '../src/creator/model.js';
+const q = new URLSearchParams(location.search), out = document.getElementById('out');
+let household = null;
+if (q.get('family')) {
+  const rng = makeRng(+(q.get('seed') || 5));
+  const a = newMember(STUB_CONTENT, rng, 'adult', { gender: 'f', last: 'Okafor' }), b = newMember(STUB_CONTENT, rng, 'adult', { gender: 'm', last: 'Okafor' });
+  const c = childOf(STUB_CONTENT, rng, a, b, 'teen'), d = childOf(STUB_CONTENT, rng, a, b, 'child');
+  let dr = { name: 'Okafor', funds: 20000, members: [a, b, c, d] };
+  dr = setRelation(dr, a.uid, b.uid, 'spouse').draft;
+  for (const k of [c, d]) for (const p of [a, b]) dr = setRelation(dr, p.uid, k.uid, 'parent').draft;
+  dr = setRelation(dr, c.uid, d.uid, 'sibling').draft;
+  household = toHousehold(dr);
+}
+const close = openCreator(document.body, {
+  household, base: '../assets/', seed: +(q.get('seed') || 3),
+  onDone: (h) => { out.textContent = 'onDone:\n' + JSON.stringify(h, (k, v) => (k === 'look' ? '{…}' : v), 2); window.result = h; },
+  onCancel: () => { out.textContent = 'onCancel'; },
+});
+window.creator = close;
+if (q.get('member')) close.select(+q.get('member'));
+if (q.get('occasion')) close.occasion(q.get('occasion'));
+if (q.get('tab')) close.tab(q.get('tab'));
+const st = () => close.state().stage;
+const wait = async () => { for (let i = 0; i < 1200; i++) { await new Promise((r) => setTimeout(r, 100)); if (st().figure && !st().busy) break; } };
+await wait(); await new Promise((r) => setTimeout(r, +(q.get('settle') || 1200)));
+window.done = true;
+</script></body></html>
