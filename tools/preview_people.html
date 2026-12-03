@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neighbors preview</title><style>html,body{margin:0;height:100%;background:#cfd8dc;font:13px system-ui}canvas{display:block}#lab{position:fixed;left:8px;top:8px;color:#123}</style></head><body>
+<div id="lab"></div>
+<script type="module">
+import * as THREE from 'three';
+import { buildFigure } from '../src/render/people/figure.js';
+import { defaultLook, randomLook, toSpec } from '../src/render/people/spec.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(1); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement);
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const s = new THREE.Scene(); s.background = new THREE.Color(0xc9d6de);
+s.add(new THREE.HemisphereLight(0xffffff, 0x667788, 1.6)); const d = new THREE.DirectionalLight(0xffffff, 2.2); d.position.set(3, 6, 5); d.castShadow = true; d.shadow.camera.left = -8; d.shadow.camera.right = 8; d.shadow.camera.top = 8; d.shadow.camera.bottom = -8; s.add(d);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0xb8c4b0 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
+const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
+let seed = 7; const rng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+const ages = (q.get('ages') || 'adult,adult,teen,child,elder').split(',');
+const anims = (q.get('anims') || 'idle').split(',');
+const N = Math.max(ages.length, anims.length);
+const figs = [];
+for (let i = 0; i < N; i++) {
+  const look = q.get('plain') ? defaultLook(i % 2 ? 'm' : 'f') : randomLook(rng, { frame: i % 2 ? 'm' : 'f', wildness: 0.2 });
+  const age = ages[i % ages.length], anim = anims[i % anims.length];
+  if (q.get('skins')) look.skin = q.get('skins').split(',')[i % q.get('skins').split(',').length].replace('_', '#');
+  if (q.get('frames')) look.frame = q.get('frames').split(',')[i % q.get('frames').split(',').length];
+  for (const key of ['shoes', 'style', 'hair']) if (q.get(key)) { const v = q.get(key).split(',')[i % q.get(key).split(',').length]; if (key === 'hair') look.hair = v; else for (const k of Object.keys(look.outfits)) look.outfits[k][key] = v; }
+  const f = await buildFigure('../assets/', toSpec(look, { age, outfit: q.get('outfit') || 'everyday' }));
+  f.root.position.x = (i - (N - 1) / 2) * 1.1; if (q.get('turn')) f.root.rotation.y = +q.get('turn');
+  s.add(f.root); f.play(anim); figs.push(f); window.figs = figs; window.THREE = THREE;
+  if (q.get('stool') && /sit|eat|computer|watch_tv|toilet/.test(anim)) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.5, 0.45), new THREE.MeshStandardMaterial({ color: 0x886644 })); st.position.set(f.root.position.x, 0.25, -0.02); s.add(st); }
+}
+const W = N * 1.1;
+cam.position.set(+(q.get('cx') || 0), +(q.get('cy') || 1.4), +(q.get('cz') || (W / 2 / Math.tan(15 * Math.PI / 180) / Math.max(1, cam.aspect) + 1.5))); cam.lookAt(0, +(q.get('ly') || 0.85), 0);
+document.getElementById('lab').textContent = anims.join(' · ');
+const clock = new THREE.Clock(); let t = 0; const at = +(q.get('t') || 1.1);
+function frame() { const dt = Math.min(0.05, clock.getDelta()); for (const f of figs) f.update(dt); r.render(s, cam); requestAnimationFrame(frame); }
+if (q.get('still')) { for (const f of figs) f.update(at); r.render(s, cam); window.done = true; } else { frame(); setTimeout(() => (window.done = true), 500); }
+</script></body></html>
