@@ -1,6 +1,7 @@
 // The world round the active lot: sky dome, sun and sky light by time of day, the ground, the street (road,
 // sidewalks, curbs, street lamps, parked cars, trees) and the neighbours' houses as cheap meshes (3d_engine buildings).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildBuilding } from '../../vendor/3d_engine/buildings.js';
 import { LIVE } from '../app/config.js';
 import { skyAt, lightDir, hourOf } from '../app/daylight.js';
@@ -78,6 +79,36 @@ export function createLighting(scene, { shadowSize = 2048, span = LIVE.render.sh
 // ------------------------------------------------------------------------------------------------ surroundings
 const matCache = new Map();
 const std = (hex, o = {}) => { const k = hex + JSON.stringify(o); if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.85, ...o })); return matCache.get(k); };
+/**
+ * Merge a static group's meshes that share a material (and shadow flags and vertex layout) into one mesh each, in the
+ * group's own space: the neighbouring houses, hedges, paths and lamps become a handful of draws instead of a hundred.
+ * Leaves instanced, skinned, multi-material, mirrored and hidden meshes, and any mesh keep(o) is true for. Materials
+ * stay shared (window glow and lamp heads still change at night). Returns how many draws were saved.
+ */
+export function mergeStatic(root, keep = () => false) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), m = new THREE.Matrix4(), buckets = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || !o.visible || keep(o)) return;
+    if (o.matrixWorld.determinant() < 0 || Object.keys(o.geometry.morphAttributes || {}).length) return;
+    const g = o.geometry, layout = Object.keys(g.attributes).sort().join(',') + (g.index ? '|i' : '|n');
+    const k = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}|${layout}`;
+    if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(o);
+  });
+  let saved = 0;
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const parts = list.map((o) => o.geometry.clone().applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld)));
+    const merged = mergeGeometries(parts, false); for (const p of parts) p.dispose();
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, list[0].material); mesh.name = 'merged';
+    mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow;
+    for (const o of list) o.parent.remove(o);
+    root.add(mesh); saved += list.length - 1;
+  }
+  return saved;
+}
+
 const hashStr = (s) => [...String(s)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 2166136261);
 
 /** Wall bounding box of a lot's ground level (lot metres), or null for an empty lot. */
@@ -102,6 +133,7 @@ export function createSurroundings(scene, { device = 'desktop' } = {}) {
   let street = null, disposables = [];
   const lampLights = [];
 
+  const lawnMat = cloudShadowed(new THREE.MeshStandardMaterial({ map: tex.grass, color: '#d6e8b8', roughness: 1 }));
   function build({ world, plan, activeId }) {
     if (street) { root.remove(street); for (const d of disposables) d(); disposables = []; }
     lampLights.length = 0;
@@ -147,7 +179,7 @@ export function createSurroundings(scene, { device = 'desktop' } = {}) {
       if (id === activeId) continue;
       const pl = active ? lotInActive(active, tf) : tf;
       const g = new THREE.Group(); g.position.set(pl.x, 0, pl.z); g.rotation.y = pl.rot; street.add(g);
-      const lawn = new THREE.Mesh(new THREE.PlaneGeometry(lot.w, lot.d), new THREE.MeshStandardMaterial({ map: tex.grass, color: '#d6e8b8', roughness: 1 })); lawn.rotation.x = -Math.PI / 2; lawn.position.set(lot.w / 2, 0.004, lot.d / 2); lawn.receiveShadow = true; g.add(lawn);
+      const lawn = new THREE.Mesh(new THREE.PlaneGeometry(lot.w, lot.d), lawnMat); lawn.rotation.x = -Math.PI / 2; lawn.position.set(lot.w / 2, 0.004, lot.d / 2); lawn.receiveShadow = true; g.add(lawn);
       const box = houseBox(lot);
       if (box) g.add(house(lot, box, glass, device));
       else g.add(forSale(lot));
@@ -163,6 +195,9 @@ export function createSurroundings(scene, { device = 'desktop' } = {}) {
       const walk = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, S.verge + 0.2), std('#cbbfae')); walk.position.set(lot.w * 0.6, 0.02, lot.d + S.verge / 2); walk.receiveShadow = true; street.add(walk);
       const mb = mailbox(); mb.position.set(lot.w * 0.6 + 1.3, 0, lot.d + S.verge * 0.7); street.add(mb);
     } }
+    // everything on the street is still: one draw per material instead of one per part
+    street.userData.mergedDraws = mergeStatic(street);
+    disposables.push(() => street?.traverse((o) => { if (o.name === 'merged') o.geometry.dispose(); }));
   }
 
   return {

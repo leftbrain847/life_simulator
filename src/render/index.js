@@ -135,7 +135,9 @@ export function createView(host, { device = PHONE ? 'phone' : 'desktop', modules
         const p = objectPlacement(o, item, list, M.catalogById);
         group.position.set(p.x, p.y, p.z); group.rotation.y = p.rotY;
         group.userData.objectId = o.id; group.userData.level = o.level || 0;
-        group.traverse((m) => { if (m.isMesh) { m.castShadow = m.castShadow !== false; m.receiveShadow = true; } });
+        // on phones only furniture of some height casts a shadow (low and small things add draws to the shadow pass)
+        const casts = device !== 'phone' || new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3()).y >= LIVE.render.phoneShadowMinHeight;
+        group.traverse((m) => { if (m.isMesh) { m.castShadow = casts && m.castShadow !== false; m.receiveShadow = true; } });
         objRoot.add(group);
         rec = { group, sig: key, state: '', item };
         objects.set(o.id, rec);

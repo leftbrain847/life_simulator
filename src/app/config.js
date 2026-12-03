@@ -55,6 +55,7 @@ export const LIVE = {
       bloom: { strength: 0.32, radius: 0.55, threshold: 0.86 },
       grade: { sat: 1.12, contrast: 1.05, warm: 0.035, vig: 0.22 },
     },
+    phoneShadowMinHeight: 0.6, // m: on phones, furniture lower than this casts no shadow (cups, rugs, small plants)
     shadowSpan: 26, // m: half-size of the sun's shadow box around the focus
     // ambient motion: tree crowns sway (m of lean per m of height), cloud shadows drift over the grass
     motion: {
