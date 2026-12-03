@@ -106,8 +106,10 @@ input[type=range].nb-range { width: 100%; accent-color: var(--coral); min-height
 .nb-hood-info .facts { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
 .nb-fact { background: var(--paper2); border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 13px; }
 .nb-hood-bar { position: absolute; z-index: 2; left: calc(12px + var(--sal)); bottom: calc(12px + var(--sab)); display: flex; gap: 10px; }
-.nb-hood-hint { position: absolute; z-index: 3; left: 50%; top: calc(70px + var(--sat)); transform: translateX(-50%); padding: 10px 16px; font-weight: 700; font-size: 14px; display: flex; gap: 10px; align-items: center; }
-@media (max-width: 600px) { .nb-hood-info { right: 0; left: 0; bottom: 0; width: 100%; border-radius: 24px 24px 0 0; padding-bottom: calc(16px + var(--sab)); } }
+.nb-hood-hint { position: absolute; z-index: 3; left: 50%; top: calc(84px + var(--sat)); transform: translateX(-50%); padding: 10px 16px; font-weight: 700; font-size: 14px; display: flex; gap: 10px; align-items: center; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; pointer-events: none; }
+.nb-hood-info .member .job { font-size: 10px; font-weight: 700; color: var(--coral); line-height: 1.1; }
+@media (max-width: 600px) { .nb-hood-hint { font-size: 12.5px; padding: 8px 12px; border-radius: 14px; } .nb-hood-hint svg { flex: none; }
+  .nb-hood-info { right: 0; left: 0; bottom: 0; width: 100%; border-radius: 24px 24px 0 0; padding-bottom: calc(16px + var(--sab)); } }
 
 /* ---------- live HUD */
 .nb-hud { position: absolute; inset: 0; pointer-events: none; z-index: 10; }

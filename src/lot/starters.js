@@ -4,13 +4,23 @@
 import { EMPTY_LOTS } from './game_config.js';
 import {
   LotError, projectOnWall, tileKey, emptyLot, addWall, addRoomWalls, addOpening, fillFloor, paintWalls, addStairs, setRoof,
-  addFence, addLandscape, roomAt, roomWallSides, canPlace, lotValue,
+  addFence, addLandscape, roomAt, roomWallSides, canPlace, lotValue, itemOf, LOT,
 } from '../../vendor/3d_engine/lot.js';
 
-/** A tiny layout language over the pure edit functions. */
-function draft({ id, name, w, d }) {
+/**
+ * A tiny layout language over the pure edit functions. Variants of one plan: mirror (flip east-west, so a second home
+ * on the street is not a copy), mat (material id -> another), swap (catalog item -> another of the same footprint).
+ */
+function draft({ id, name, w, d, mirror = false, mat = {}, swap = {} }) {
   let lot = emptyLot({ id, w, d, name });
   const objects = [];
+  const M = (m) => mat[m] ?? m;
+  const X = (x) => (mirror ? w - x : x);
+  const R = (rot) => (mirror ? (4 - rot) % 4 : rot);
+  /** x of a footprint's west edge after the flip (wide: its east-west size at the given rot). */
+  const XF = (x, wide) => (mirror ? w - x - wide : x);
+  const ends = (x0, x1) => (mirror ? [w - x1, w - x0] : [x0, x1]);
+  const optsOf = (o) => ({ ...o, ...(o.outside ? { outside: M(o.outside) } : {}), ...(o.inside ? { inside: M(o.inside) } : {}) });
   const wallAt = (x, z, level) => {
     let best = null;
     for (const wl of lot.levels[level].walls) {
@@ -23,31 +33,37 @@ function draft({ id, name, w, d }) {
   const api = {
     get lot() { return lot; },
     objects,
-    rect(x0, z0, x1, z1, opts = {}, level = 0) { lot = addRoomWalls(lot, level, x0, z0, x1, z1, opts); return api; },
-    wall(x0, z0, x1, z1, opts = {}, level = 0) { lot = addWall(lot, level, x0, z0, x1, z1, opts); return api; },
+    rect(x0, z0, x1, z1, opts = {}, level = 0) { const [a, b] = ends(x0, x1); lot = addRoomWalls(lot, level, a, z0, b, z1, optsOf(opts)); return api; },
+    wall(x0, z0, x1, z1, opts = {}, level = 0) { lot = addWall(lot, level, X(x0), z0, X(x1), z1, optsOf(opts)); return api; },
     open(x, z, item, level = 0) {
-      const { wl, p } = wallAt(x, z, level);
+      const { wl, p } = wallAt(X(x), z, level);
       try { lot = addOpening(lot, level, wl.id, p.s, item); } catch (e) { throw new LotError(`${id}: ${item} at ${x},${z} L${level}: ${e.reason}`); }
       return api;
     },
-    floor(x0, z0, x1, z1, mat, level = 0) { lot = fillFloor(lot, level, x0, z0, x1 - 1, z1 - 1, mat); return api; },
+    floor(x0, z0, x1, z1, m, level = 0) { const [a, b] = ends(x0, x1); lot = fillFloor(lot, level, a, z0, b - 1, z1 - 1, M(m)); return api; },
     /** paint every wall side facing the room around (x, z) */
-    paint(x, z, mat, level = 0) {
-      const room = roomAt(lot, level, x, z);
+    paint(x, z, m, level = 0) {
+      const room = roomAt(lot, level, X(x), z);
       if (!room) throw new LotError(`${id}: no room at ${x},${z}`);
-      lot = paintWalls(lot, level, roomWallSides(lot, level, room.index), mat);
+      lot = paintWalls(lot, level, roomWallSides(lot, level, room.index), M(m));
       return api;
     },
-    obj(item, x, z, rot = 0, level = 0, color = 0) {
+    obj(item0, x0, z, rot0 = 0, level = 0, color = 0) {
+      const item = swap[item0] ?? item0, rot = R(rot0);
+      const [fw, fd] = itemOf(item).footprint || [1, 1], x = XF(x0, rot % 2 ? fd : fw);
       const chk = canPlace(lot, objects, item, x, z, rot, level);
       if (!chk.ok) throw new LotError(`${id}: ${item} at ${x},${z} r${rot} L${level}: ${chk.reason}`);
       objects.push({ id: `${id}_o${objects.length + 1}`, item, lot: id, x, z, level, rot, color, state: {} });
       return api;
     },
-    stairs(x, z, rot, level = 0) { lot = addStairs(lot, level, x, z, rot, 'stairs_straight', objects); return api; },
+    stairs(x, z, rot0, level = 0) {
+      const rot = R(rot0), { width = 1, length = 4 } = LOT.stairs?.stairs_straight || {};
+      lot = addStairs(lot, level, XF(x, rot % 2 ? length : width), z, rot, 'stairs_straight', objects);
+      return api;
+    },
     roof(style, color) { lot = setRoof(lot, { style, color }); return api; },
-    fence(x0, z0, x1, z1, style) { lot = addFence(lot, x0, z0, x1, z1, style); return api; },
-    plant(kind, x, z, s = 1) { lot = addLandscape(lot, { kind, x, z, s }); return api; },
+    fence(x0, z0, x1, z1, style) { lot = addFence(lot, X(x0), z0, X(x1), z1, style); return api; },
+    plant(kind, x, z, s = 1) { lot = addLandscape(lot, { kind, x: X(x), z, s }); return api; },
     done(extra = {}) {
       const out = { ...lot, ...extra, objects };
       out.value = lotValue(lot, objects);
@@ -61,8 +77,8 @@ function draft({ id, name, w, d }) {
 const EXT = (outside, inside = 'paint_white') => ({ outside, inside });
 
 /** A small one-bedroom starter: open kitchen/living, one bath, a driveway and a fenced back yard. */
-function maple() {
-  const h = draft({ id: 'lot1', name: '12 Maple Way', w: 30, d: 20 });
+function maple(v = {}) {
+  const h = draft({ id: 'lot1', name: '12 Maple Way', w: 30, d: 20, ...v });
   const ext = EXT('siding_blue');
   h.rect(9, 4, 21, 13, ext)
     .wall(14, 4, 14, 9, ext).wall(9, 9, 14, 9, ext)
@@ -104,13 +120,13 @@ function maple() {
     .plant('tree', 4, 4, 1.2).plant('tree', 26, 4, 1).plant('tree', 4.5, 16, 1.1).plant('tree', 28, 15, 0.9)
     .plant('shrub', 10, 13.7).plant('shrub', 12.5, 13.7).plant('shrub', 19.5, 13.7).plant('shrub', 21.6, 12)
     .plant('hedge', 1, 18).plant('hedge', 2.5, 18);
-  h.roof('gable', '#6c727b');
-  return h.done({ street: 's', style: 'starter' });
+  h.roof(v.roofStyle ?? 'gable', v.roof ?? '#6c727b');
+  return h.done({ street: 's', style: v.style ?? 'starter' });
 }
 
 /** A two-bedroom family home: bedrooms at the back, open kitchen/dining/living at the front. */
-function linden() {
-  const h = draft({ id: 'lot2', name: '27 Linden Street', w: 30, d: 20 });
+function linden(v = {}) {
+  const h = draft({ id: 'lot2', name: '27 Linden Street', w: 30, d: 20, ...v });
   const ext = EXT('brick_red');
   h.rect(8, 3, 21, 13, ext)
     .wall(13, 3, 13, 8, ext).wall(16, 3, 16, 8, ext).wall(8, 8, 13, 8, ext).wall(16, 8, 21, 8, ext).wall(13, 6, 16, 6, ext);
@@ -150,13 +166,13 @@ function linden() {
     .plant('tree', 3, 3, 1.3).plant('tree', 25, 3, 1.1).plant('tree', 27.5, 16, 1).plant('tree', 4, 17, 0.9)
     .plant('shrub', 9, 13.7).plant('shrub', 12, 13.7).plant('shrub', 18, 13.7).plant('shrub', 20.5, 13.7)
     .plant('hedge', 7.5, 2).plant('hedge', 22, 2);
-  h.roof('hip', '#7d665a');
-  return h.done({ street: 's', style: 'family' });
+  h.roof(v.roofStyle ?? 'hip', v.roof ?? '#7d665a');
+  return h.done({ street: 's', style: v.style ?? 'family' });
 }
 
 /** A two-storey home: open ground floor with powder room, three rooms and a bath upstairs. */
-function juniper() {
-  const h = draft({ id: 'lot3', name: '8 Juniper Drive', w: 32, d: 22 });
+function juniper(v = {}) {
+  const h = draft({ id: 'lot3', name: '8 Juniper Drive', w: 32, d: 22, ...v });
   const ext = EXT('siding_grey');
   // ground floor
   h.rect(9, 5, 21, 14, ext).wall(12, 5, 12, 8, ext).wall(9, 8, 12, 8, ext);
@@ -215,13 +231,32 @@ function juniper() {
     .plant('tree', 4, 4, 1.3).plant('tree', 28, 4, 1.2).plant('tree', 4, 18, 1).plant('tree', 29.5, 18.5, 0.9).plant('tree', 11, 1.5, 0.8)
     .plant('shrub', 10, 14.7).plant('shrub', 12.5, 14.7).plant('shrub', 19, 14.7).plant('shrub', 21.6, 13)
     .plant('hedge', 8, 20.5).plant('hedge', 9.5, 20.5).plant('hedge', 21, 20.5);
-  h.roof('gable', '#5a6170');
-  return h.done({ street: 's', style: 'two_storey' });
+  h.roof(v.roofStyle ?? 'gable', v.roof ?? '#5a6170');
+  return h.done({ street: 's', style: v.style ?? 'two_storey' });
 }
 
-/** starterHomes() -> [Lot & { objects: ObjectInstance[] }]: three furnished homes, fresh copies each call. */
+/**
+ * More homes on the street: the three plans again, flipped east-west and refinished (outside, floors, paint, roof) and
+ * refurnished with other pieces of the same size, so no two houses look alike. GAME CONTENT.
+ */
+export const STARTER_VARIANTS = [
+  { plan: maple, id: 'lot4', name: '5 Rowan Court', mirror: true, style: 'cottage', roof: '#8a5a44', roofStyle: 'hip',
+    mat: { siding_blue: 'siding_white', oak_planks: 'walnut_planks', carpet_beige: 'carpet_blue', paint_sage: 'paint_sky', tile_slate: 'tile_checker' },
+    swap: { sofa_2: 'loveseat', fridge_basic: 'fridge_deluxe', bed_double: 'bed_double_deluxe', lamp_floor: 'lamp_floor_arc', plant_floor: 'plant_tall' } },
+  { plan: linden, id: 'lot5', name: '31 Alder Lane', mirror: true, style: 'family', roof: '#4f5a66', roofStyle: 'gable',
+    mat: { brick_red: 'siding_grey', walnut_planks: 'oak_planks', paint_blush: 'paint_sage', paint_sky: 'wallpaper_stripe', paint_cream: 'paint_white', tile_checker: 'tile_white' },
+    swap: { bed_single: 'bed_bunk', sofa_3: 'sofa_3_deluxe', chair_dining: 'chair_dining_designer', toy_box: 'dollhouse' } },
+  { plan: linden, id: 'lot6', name: '14 Hawthorn Road', style: 'family', roof: '#6b4a3a', roofStyle: 'gable',
+    mat: { brick_red: 'siding_white', walnut_planks: 'oak_planks', carpet_blue: 'carpet_beige', paint_blush: 'wallpaper_floral', paint_sky: 'paint_sage', tile_checker: 'tile_slate' },
+    swap: { bed_double: 'bed_double_deluxe', computer_desktop: 'computer_deluxe', stove_basic: 'stove_deluxe', toy_box: 'kids_table', chair_dining: 'chair_dining_designer' } },
+  { plan: juniper, id: 'lot7', name: '40 Sycamore Street', mirror: true, style: 'two_storey', roof: '#3f4b3e', roofStyle: 'hip',
+    mat: { siding_grey: 'brick_red', oak_planks: 'walnut_planks', paint_sage: 'wallpaper_floral', paint_sky: 'paint_cream', carpet_blue: 'carpet_beige' },
+    swap: { piano: 'aquarium', easel: 'guitar', chair_lounge: 'chair_lounge_deluxe', table_coffee: 'table_coffee_glass', fridge_deluxe: 'fridge_basic' } },
+];
+
+/** starterHomes() -> [Lot & { objects: ObjectInstance[] }]: the furnished homes, fresh copies each call. */
 export function starterHomes() {
-  return [maple(), linden(), juniper()];
+  return [maple(), linden(), juniper(), ...STARTER_VARIANTS.map(({ plan, ...v }) => plan(v))];
 }
 
 /** Empty lots of different sizes (a few trees, a lawn, the street on the south edge). */
