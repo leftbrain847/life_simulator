@@ -5,7 +5,7 @@ export const COACH_STEPS = [
   { id: 'order', text: 'Tap something in the house and pick what to do', done: (f) => f.ordered },
   { id: 'needs', text: 'Open the needs panel to see how they feel', done: (f) => f.needs },
   { id: 'speed', text: 'Speed time up with the arrows at the top', done: (f) => f.speed },
-  { id: 'social', text: 'Tap another Neighbor to say hello', done: (f) => f.social },
+  { id: 'social', text: 'Tap someone else and say hello', done: (f) => f.social },
   { id: 'buy', text: 'Open Buy to add something to the home', done: (f) => f.buy },
 ];
 
