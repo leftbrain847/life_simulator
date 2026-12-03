@@ -29,16 +29,16 @@ def titled(src, size, crop, title_px, sub=None):
     words = "Neighborhood"
     tw = ImageDraw.Draw(shade).textlength(words, font=font)
     pad = int(title_px * 0.45)
-    bh = int(title_px * 1.5)
+    bh = int(title_px * (2.15 if sub else 1.5))
     x0 = int((w - tw) / 2 - pad)
     y0 = h - bh - int(h * 0.06)
     card(shade, (x0, y0, int(x0 + tw + 2 * pad), y0 + bh), int(bh / 2.4), CREAM + (242,))
     im = Image.alpha_composite(im, shade)
     d = ImageDraw.Draw(im)
-    d.text((w / 2, y0 + bh / 2), words, font=font, fill=INK, anchor="mm")
-    if sub:
-        f2 = ImageFont.truetype(FONT, int(title_px * 0.5))
-        d.text((w / 2, y0 + bh + int(title_px * 0.5)), sub, font=f2, fill=CREAM, anchor="mm")
+    d.text((w / 2, y0 + (bh * 0.4 if sub else bh / 2)), words, font=font, fill=INK, anchor="mm")
+    if sub:  # inside the card, under the title
+        f2 = ImageFont.truetype(FONT, int(title_px * 0.4))
+        d.text((w / 2, y0 + bh * 0.78), sub, font=f2, fill=INK, anchor="mm")
     return im.convert("RGB")
 
 
