@@ -16,8 +16,10 @@ if (!ready) {
 } else {
   test('roku: BrightScript build and tests pass', { timeout: 1_200_000 }, () => {
     let out = '';
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT; // run as a standalone test run, not as a child of this one
     try {
-      out = execFileSync(process.execPath, ['--test', 'tests/roku_brs.test.mjs'], { cwd: ROKU, encoding: 'utf8', timeout: 1_200_000, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+      out = execFileSync(process.execPath, ['--test', '--test-reporter=tap', 'tests/roku_brs.test.mjs'], { cwd: ROKU, env, encoding: 'utf8', timeout: 1_200_000, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (e) {
       assert.fail(`roku tests failed:\n${e.stdout || ''}\n${e.stderr || ''}`);
     }
