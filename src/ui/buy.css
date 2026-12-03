@@ -109,3 +109,5 @@
 @keyframes bm-shake-d { 25% { transform: translateX(calc(-50% - 6px)); } 50% { transform: translateX(calc(-50% + 6px)); } 75% { transform: translateX(calc(-50% - 3px)); } }
 
 @media (prefers-reduced-motion: reduce) { .bm-sheet, .bm-card, .bm-btn, .bm-thumb img { transition: none; } .bm.nope .bm-place { animation: none; } }
+.bm-desktop .bm-tabs { flex-wrap: wrap; overflow: visible; }
+.bm-desktop .bm-tab { min-width: 0; flex: 1 0 64px; }
